@@ -400,3 +400,50 @@ async def test_legacy_migration_resolves_names_during_setup(
     assert "provider" not in config_entry.data
     assert "service" not in config_entry.data
     assert config_entry.options == {"scan_interval": 5}
+
+
+async def test_stale_address_reresolved_by_stored_names(
+    hass, config_entry, setup_dependencies
+):
+    config_entry.data = {
+        "region_id": 25,
+        "provider_id": 902,
+        "street_id": 1061,
+        "house_id": 26887,
+        "street_name": "вул. Салютна",
+        "house_name": "2",
+    }
+    request, create_issue = setup_dependencies
+    request.side_effect = [
+        request.return_value,
+        YasnoNotFoundError("Not found"),
+        [{"id": 7, "value": "вул. Салютна 2"}, {"id": 2000, "value": "вул. Салютна"}],
+        [{"id": 30000, "value": "2"}],
+        {"group": 4, "subgroup": 2},
+    ]
+
+    assert await async_setup_entry(hass, config_entry) is True
+
+    assert config_entry.runtime_data.api.planned.group == "4.2"
+    assert config_entry.data["street_id"] == 2000
+    assert config_entry.data["house_id"] == 30000
+    create_issue.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "lookup", [[[]], [YasnoApiError("Server error")]], ids=["no-match", "error"]
+)
+async def test_stale_address_reresolve_failure_creates_issue(
+    hass, config_entry, setup_dependencies, lookup
+):
+    config_entry.data.update(
+        {"region_id": 25, "provider_id": 902, "street_name": "x", "house_name": "2"}
+    )
+    request, create_issue = setup_dependencies
+    request.side_effect = [request.return_value, YasnoNotFoundError(), *lookup]
+
+    with pytest.raises(ConfigEntryError, match="reconfigure"):
+        await async_setup_entry(hass, config_entry)
+
+    create_issue.assert_called_once()
+    assert config_entry.data["street_id"] == 1061

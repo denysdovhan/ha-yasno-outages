@@ -14,11 +14,13 @@ from .api import YasnoApi, YasnoApiError, YasnoNotFoundError
 from .const import (
     CONF_GROUP,
     CONF_HOUSE_ID,
+    CONF_HOUSE_NAME,
     CONF_PROVIDER,
     CONF_PROVIDER_ID,
     CONF_REGION,
     CONF_REGION_ID,
     CONF_STREET_ID,
+    CONF_STREET_NAME,
 )
 from .coordinator import YasnoOutagesCoordinator, create_schedule_store
 from .data import YasnoOutagesData
@@ -103,9 +105,11 @@ async def async_setup_entry(
                 house_id=house_id,
             )
         except YasnoNotFoundError as err:
-            await async_create_stale_address_issue(hass, entry)
-            msg = "Address no longer found; reconfigure integration entry"
-            raise ConfigEntryError(msg) from err
+            group = await _async_reresolve_address(hass, entry, bootstrap_api)
+            if not group:
+                await async_create_stale_address_issue(hass, entry)
+                msg = "Address no longer found; reconfigure integration entry"
+                raise ConfigEntryError(msg) from err
 
     # If group is not resolved, return error
     if not group:
@@ -134,6 +138,50 @@ async def async_setup_entry(
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     await async_delete_stale_address_issue(hass, entry)
     return True
+
+
+async def _async_reresolve_address(
+    hass: HomeAssistant,
+    entry: YasnoOutagesConfigEntry,
+    api: YasnoApi,
+) -> str | None:
+    """Look up new street/house ids by stored names and return the group."""
+    region_id = entry.data[CONF_REGION_ID]
+    provider_id = entry.data[CONF_PROVIDER_ID]
+    street_name = entry.data.get(CONF_STREET_NAME)
+    house_name = entry.data.get(CONF_HOUSE_NAME)
+    if not street_name or not house_name:
+        return None
+
+    try:
+        streets = await api.fetch_streets(region_id, provider_id, street_name)
+        street = next((s for s in streets if s["value"] == street_name), None)
+        if street is None:
+            return None
+        houses = await api.fetch_houses(
+            region_id, provider_id, street["id"], house_name
+        )
+        house = next((h for h in houses if h["value"] == house_name), None)
+        if house is None:
+            return None
+        group = await api.fetch_group_by_address(
+            region_id, provider_id, street["id"], house["id"]
+        )
+    except YasnoApiError, TimeoutError:
+        LOGGER.warning("Failed to re-resolve address", exc_info=True)
+        return None
+
+    if group:
+        LOGGER.info("Address ids changed, re-resolved to group %s", group)
+        hass.config_entries.async_update_entry(
+            entry,
+            data={
+                **entry.data,
+                CONF_STREET_ID: street["id"],
+                CONF_HOUSE_ID: house["id"],
+            },
+        )
+    return group
 
 
 async def async_reload_entry(
