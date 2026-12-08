@@ -6,11 +6,13 @@ on:
       - "**.py"
       - pyproject.toml
       - uv.lock
+      - .python-version
   pull_request:
     paths:
       - "**.py"
       - pyproject.toml
       - uv.lock
+      - .python-version
 
 jobs:
   checks:
@@ -22,8 +24,6 @@ jobs:
 
       - name: 🐍 Set up Python
         uses: actions/setup-python@v7
-        with:
-          python-version: "3.x"
 
       - name: 📦 Install uv
         uses: astral-sh/setup-uv@v7
