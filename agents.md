@@ -326,6 +326,7 @@ This project is developed from Devcontainer described in `.devcontainer.json` fi
 ### Tooling
 
 - Python deps tracked in `pyproject.toml` and `uv.lock`; use `scripts/bootstrap` for dev installs.
+- The root `.python-version` selects Python for local tooling and GitHub Actions.
 - CI workflows (`lint.yml`, `validate.yml`) install uv via `astral-sh/setup-uv` and run tooling with `uv run`.
 - Run python tools via `uv run <tool>` to ensure consistent environment.
 - Each time you make changes to Python code, run `scripts/lint` to check for errors and formatting issues. Fix any issues reported by the linter.
