@@ -74,6 +74,8 @@ After setup you can see the your configured entries and corresponding entities:
 Then you can add the integration to your dashboard and see the information about the next planned outages.
 Integration also provides a calendar view of planned outages. You can add it to your dashboard as well via [Calendar card][calendar-card].
 
+To show only emergency shutdowns as all-day events, open **Yasno Outages** → **Configure**. Leave **Show status all-day events** enabled and turn on **Show only emergency statuses**. This filter is off by default. Scheduled outage times stay visible.
+
 ![Calendars view](/media/calendars.png)
 
 Examples:

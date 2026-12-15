@@ -13,6 +13,7 @@ from homeassistant.const import CONF_SCAN_INTERVAL
 
 from .const import (
     CONF_ADDRESS_NAME,
+    CONF_EMERGENCY_STATUS_ONLY,
     CONF_FILTER_PROBABLE,
     CONF_GROUP,
     CONF_HOUSE_ID,
@@ -54,6 +55,7 @@ async def async_get_config_entry_diagnostics(
                 "address_name_present": bool(data.get(CONF_ADDRESS_NAME)),
                 "filter_probable": data.get(CONF_FILTER_PROBABLE),
                 "status_all_day_events": data.get(CONF_STATUS_ALL_DAY_EVENTS),
+                "emergency_status_only": data.get(CONF_EMERGENCY_STATUS_ONLY),
                 CONF_SCAN_INTERVAL: data.get(CONF_SCAN_INTERVAL),
             },
             "options": {
@@ -63,6 +65,7 @@ async def async_get_config_entry_diagnostics(
                 "address_name_present": bool(entry.options.get(CONF_ADDRESS_NAME)),
                 "filter_probable": entry.options.get(CONF_FILTER_PROBABLE),
                 "status_all_day_events": entry.options.get(CONF_STATUS_ALL_DAY_EVENTS),
+                "emergency_status_only": entry.options.get(CONF_EMERGENCY_STATUS_ONLY),
                 CONF_SCAN_INTERVAL: entry.options.get(CONF_SCAN_INTERVAL),
             },
         },
@@ -75,6 +78,7 @@ async def async_get_config_entry_diagnostics(
             "group": coordinator.group,
             "filter_probable": coordinator.filter_probable,
             "status_all_day_events": coordinator.status_all_day_events,
+            "emergency_status_only": coordinator.emergency_status_only,
             "current_state": coordinator.current_state,
             "status_today": coordinator.status_today,
             "status_tomorrow": coordinator.status_tomorrow,

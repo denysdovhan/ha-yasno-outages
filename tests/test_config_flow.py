@@ -11,6 +11,7 @@ from custom_components.yasno_outages.config_flow import (
 )
 from custom_components.yasno_outages.const import (
     CONF_ADDRESS_NAME,
+    CONF_EMERGENCY_STATUS_ONLY,
     CONF_FILTER_PROBABLE,
     CONF_GROUP,
     CONF_HOUSE_ID,
@@ -37,6 +38,20 @@ def reconfigure_entry():
         CONF_STATUS_ALL_DAY_EVENTS: True,
     }
     return entry
+
+
+async def test_emergency_status_filter_is_opt_in(reconfigure_entry):
+    with patch.object(YasnoOutagesOptionsFlow, "config_entry", reconfigure_entry):
+        flow = YasnoOutagesOptionsFlow()
+        form = await flow.async_step_init()
+        assert form["data_schema"]({})[CONF_EMERGENCY_STATUS_ONLY] is False
+
+        result = await flow.async_step_init(
+            form["data_schema"]({CONF_EMERGENCY_STATUS_ONLY: True})
+        )
+        reconfigure_entry.options = result["data"]
+        form = await YasnoOutagesOptionsFlow().async_step_init()
+        assert form["data_schema"]({})[CONF_EMERGENCY_STATUS_ONLY] is True
 
 
 async def test_options_flow_can_enable_and_disable_emergency_schedule(
@@ -117,9 +132,11 @@ async def test_region_and_provider_selectors_use_ids(
         {
             CONF_FILTER_PROBABLE: True,
             CONF_STATUS_ALL_DAY_EVENTS: True,
+            CONF_EMERGENCY_STATUS_ONLY: True,
             CONF_PRESERVE_SCHEDULE: True,
         }
     )
+    assert result["data"][CONF_EMERGENCY_STATUS_ONLY] is True
     assert result["data"]["region_id"] == region_id
     assert result["data"]["provider_id"] == provider_id
     assert result["data"][CONF_PRESERVE_SCHEDULE] is True
@@ -171,6 +188,7 @@ async def test_new_entry_stores_region_provider_ids(regions_data, mode):
     form = await flow.async_step_preferences()
     result = await flow.async_step_preferences(form["data_schema"]({}))
 
+    assert result["data"][CONF_EMERGENCY_STATUS_ONLY] is False
     assert result["data"]["region_id"] == 25
     assert result["data"]["provider_id"] == 902
     assert result["data"][CONF_PRESERVE_SCHEDULE] is True
@@ -209,7 +227,9 @@ async def test_reconfigure_replaces_ids_and_legacy_options(
 
     with patch.object(flow, "_get_reconfigure_entry", return_value=reconfigure_entry):
         form = await flow.async_step_preferences()
-        preferences = form["data_schema"]({CONF_PRESERVE_SCHEDULE: False})
+        preferences = form["data_schema"](
+            {CONF_PRESERVE_SCHEDULE: False, CONF_EMERGENCY_STATUS_ONLY: True}
+        )
         await flow.async_step_preferences(preferences)
 
     changes = flow.async_update_reload_and_abort.call_args.kwargs
@@ -218,6 +238,8 @@ async def test_reconfigure_replaces_ids_and_legacy_options(
     assert effective_config["provider_id"] == 303
     assert changes["data"][CONF_PRESERVE_SCHEDULE] is False
     assert changes["options"][CONF_PRESERVE_SCHEDULE] is False
+    assert changes["data"][CONF_EMERGENCY_STATUS_ONLY] is True
+    assert changes["options"][CONF_EMERGENCY_STATUS_ONLY] is True
     assert CONF_REGION not in effective_config
     assert CONF_PROVIDER not in effective_config
     assert effective_config[CONF_GROUP] == "1.1"
