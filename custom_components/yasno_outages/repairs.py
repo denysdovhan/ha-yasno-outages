@@ -8,17 +8,18 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.components.repairs import ConfirmRepairFlow, RepairsFlow
 from homeassistant.helpers import issue_registry as ir
 
-from .api import YasnoApi
+from .api import YasnoApi, YasnoNotFoundError
 from .config_flow import (
     build_address_entry_title,
-    build_house_query_schema,
-    build_house_schema,
+    build_address_name,
     build_lookup_options,
-    build_street_query_schema,
-    build_street_schema,
+    build_lookup_schema,
+    build_query_schema,
 )
 from .const import (
     CONF_ADDRESS_NAME,
+    CONF_CITY_ID,
+    CONF_CITY_NAME,
     CONF_GROUP,
     CONF_HOUSE_ID,
     CONF_HOUSE_NAME,
@@ -53,6 +54,8 @@ class StaleAddressRepairFlow(RepairsFlow):
         self._api = YasnoApi()
         self._region_id: int | None = self._get_config_value(CONF_REGION_ID)
         self._provider_id: int | None = self._get_config_value(CONF_PROVIDER_ID)
+        self._city_id: int | None = self._get_config_value(CONF_CITY_ID)
+        self._city_name = self._get_config_value(CONF_CITY_NAME) or ""
         self._street_options: dict[str, str] = {}
         self._house_options: dict[str, str] = {}
         self._street_name = ""
@@ -117,7 +120,7 @@ class StaleAddressRepairFlow(RepairsFlow):
             errors["base"] = "cannot_connect"
             return self.async_show_form(
                 step_id="street_query",
-                data_schema=build_street_query_schema(),
+                data_schema=build_query_schema(CONF_STEP_STREET_QUERY),
                 errors=errors,
                 description_placeholders=self._description_placeholders(),
             )
@@ -132,6 +135,7 @@ class StaleAddressRepairFlow(RepairsFlow):
                         region_id=self._region_id,
                         provider_id=self._provider_id,
                         query=query,
+                        city_id=self._city_id,
                     )
                 except Exception:  # noqa: BLE001
                     errors["base"] = "cannot_connect"
@@ -149,7 +153,7 @@ class StaleAddressRepairFlow(RepairsFlow):
 
         return self.async_show_form(
             step_id="street_query",
-            data_schema=build_street_query_schema(),
+            data_schema=build_query_schema(CONF_STEP_STREET_QUERY),
             errors=errors,
             description_placeholders=self._description_placeholders(),
         )
@@ -173,7 +177,7 @@ class StaleAddressRepairFlow(RepairsFlow):
 
         return self.async_show_form(
             step_id="street",
-            data_schema=build_street_schema(self._street_options),
+            data_schema=build_lookup_schema(CONF_STEP_STREET, self._street_options),
             errors=errors,
             description_placeholders=self._description_placeholders(),
         )
@@ -196,6 +200,7 @@ class StaleAddressRepairFlow(RepairsFlow):
                         provider_id=self._provider_id,
                         street_id=self._street_id,
                         query=query,
+                        city_id=self._city_id,
                     )
                 except Exception:  # noqa: BLE001
                     errors["base"] = "cannot_connect"
@@ -208,7 +213,7 @@ class StaleAddressRepairFlow(RepairsFlow):
 
         return self.async_show_form(
             step_id="house_query",
-            data_schema=build_house_query_schema(),
+            data_schema=build_query_schema(CONF_STEP_HOUSE_QUERY),
             errors=errors,
             description_placeholders=self._description_placeholders(),
         )
@@ -234,7 +239,10 @@ class StaleAddressRepairFlow(RepairsFlow):
                         provider_id=self._provider_id,
                         street_id=self._street_id,
                         house_id=resolved_house_id,
+                        city_id=self._city_id,
                     )
+                except YasnoNotFoundError:
+                    errors["base"] = "no_group"
                 except Exception:  # noqa: BLE001
                     errors["base"] = "cannot_connect"
                 else:
@@ -248,8 +256,8 @@ class StaleAddressRepairFlow(RepairsFlow):
                                 CONF_PROVIDER_ID: self._provider_id,
                                 CONF_STREET_ID: self._street_id,
                                 CONF_HOUSE_ID: resolved_house_id,
-                                CONF_ADDRESS_NAME: (
-                                    f"{self._street_name} {self._house_name}"
+                                CONF_ADDRESS_NAME: build_address_name(
+                                    self._street_name, self._house_name, self._city_name
                                 ),
                                 CONF_STREET_NAME: self._street_name,
                                 CONF_HOUSE_NAME: self._house_name,
@@ -260,7 +268,7 @@ class StaleAddressRepairFlow(RepairsFlow):
                         updated_data.pop(CONF_PROVIDER, None)
                         region = self._api.get_region_by_id(self._region_id)
                         title = build_address_entry_title(
-                            region=region["value"],
+                            region=self._city_name or region["value"],
                             street=self._street_name,
                             house=self._house_name,
                         )
@@ -282,7 +290,7 @@ class StaleAddressRepairFlow(RepairsFlow):
 
         return self.async_show_form(
             step_id="house",
-            data_schema=build_house_schema(self._house_options),
+            data_schema=build_lookup_schema(CONF_STEP_HOUSE, self._house_options),
             errors=errors,
             description_placeholders=self._description_placeholders(),
         )

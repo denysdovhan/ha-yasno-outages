@@ -22,9 +22,11 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
 )
 
-from .api import YasnoApi
+from .api import YasnoApi, YasnoApiError, YasnoNotFoundError
 from .const import (
     CONF_ADDRESS_NAME,
+    CONF_CITY_ID,
+    CONF_CITY_NAME,
     CONF_FILTER_PROBABLE,
     CONF_GROUP,
     CONF_HOUSE_ID,
@@ -35,6 +37,7 @@ from .const import (
     CONF_REGION,
     CONF_REGION_ID,
     CONF_STATUS_ALL_DAY_EVENTS,
+    CONF_STEP_CITY,
     CONF_STEP_HOUSE,
     CONF_STEP_HOUSE_QUERY,
     CONF_STEP_STREET,
@@ -67,6 +70,12 @@ def get_config_value(
 def build_entry_title(*, region: str, provider: str, group: str) -> str:
     """Build a descriptive title from region, provider, and group."""
     return f"Yasno {region} {provider} {group}"
+
+
+def build_address_name(street: str, house: str, city: str) -> str:
+    """Include the settlement only for regions with city selection."""
+    address = f"{street} {house}"
+    return f"{city}, {address}" if city else address
 
 
 def build_address_entry_title(
@@ -164,36 +173,15 @@ def build_lookup_options(items: list[dict[str, Any]]) -> dict[str, str]:
     return {str(item["id"]): item["value"] for item in items}
 
 
-def build_street_query_schema() -> vol.Schema:
-    """Build the schema for street search query."""
-    return vol.Schema({vol.Required(CONF_STEP_STREET_QUERY): str})
+def build_query_schema(field: str) -> vol.Schema:
+    """Build an address search field."""
+    return vol.Schema({vol.Required(field): str})
 
 
-def build_street_schema(options: dict[str, str]) -> vol.Schema:
-    """Build the schema for street selection."""
-    return vol.Schema(
-        {
-            vol.Required(CONF_STEP_STREET): SelectSelector(
-                SelectSelectorConfig(options=build_select_options(options)),
-            ),
-        }
-    )
-
-
-def build_house_query_schema() -> vol.Schema:
-    """Build the schema for house search query."""
-    return vol.Schema({vol.Required(CONF_STEP_HOUSE_QUERY): str})
-
-
-def build_house_schema(options: dict[str, str]) -> vol.Schema:
-    """Build the schema for house selection."""
-    return vol.Schema(
-        {
-            vol.Required(CONF_STEP_HOUSE): SelectSelector(
-                SelectSelectorConfig(options=build_select_options(options)),
-            ),
-        }
-    )
+def build_lookup_schema(field: str, options: dict[str, str]) -> vol.Schema:
+    """Build a selector for address search results."""
+    selector = SelectSelectorConfig(options=build_select_options(options))
+    return vol.Schema({vol.Required(field): SelectSelector(selector)})
 
 
 def build_preferences_schema(
@@ -275,8 +263,10 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
         """Initialize config flow."""
         self.api = YasnoApi()
         self.data: dict[str, Any] = {}
+        self._city_options: dict[str, str] = {}
         self._street_options: dict[str, str] = {}
         self._house_options: dict[str, str] = {}
+        self._city_name = ""
         self._street_name = ""
         self._house_name = ""
         self._is_reconfigure = False
@@ -304,14 +294,20 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         if self.data.get(CONF_GROUP):
             return {**common_data, CONF_GROUP: self.data[CONF_GROUP]}
-        return {
+        data = {
             **common_data,
             CONF_STREET_ID: self.data[CONF_STREET_ID],
             CONF_HOUSE_ID: self.data[CONF_HOUSE_ID],
-            CONF_ADDRESS_NAME: f"{self._street_name} {self._house_name}",
+            CONF_ADDRESS_NAME: build_address_name(
+                self._street_name, self._house_name, self._city_name
+            ),
             CONF_STREET_NAME: self._street_name,
             CONF_HOUSE_NAME: self._house_name,
         }
+        if self.data.get(CONF_CITY_ID):
+            data[CONF_CITY_ID] = self.data[CONF_CITY_ID]
+            data[CONF_CITY_NAME] = self._city_name
+        return data
 
     def _build_entry_title(self) -> str:
         """Build config-entry title from current flow data."""
@@ -326,7 +322,7 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
                 group=self.data[CONF_GROUP],
             )
         return build_address_entry_title(
-            region=region["value"],
+            region=self._city_name or region["value"],
             street=self._street_name,
             house=self._house_name,
         )
@@ -442,45 +438,88 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
     ) -> ConfigFlowResult:
         """Handle address setup method."""
         self.data.pop(CONF_GROUP, None)
+        self.data.pop(CONF_CITY_ID, None)
+        self._city_name = ""
+        region = self.api.get_region_by_id(self.data[CONF_REGION_ID])
+        if region["hasCities"]:
+            return await self.async_step_city_select()
         return await self.async_step_street_query()
+
+    def _show_query_form(
+        self, field: str, error: str | None = None
+    ) -> ConfigFlowResult:
+        """Show an address search step, keeping failed searches retryable."""
+        return self.async_show_form(
+            step_id=field,
+            data_schema=build_query_schema(field),
+            errors={"base": error} if error else {},
+        )
+
+    async def async_step_city_select(
+        self,
+        user_input: dict | None = None,
+    ) -> ConfigFlowResult:
+        """Select a settlement from the provider's list."""
+        if user_input:
+            city_id = user_input[CONF_STEP_CITY]
+            self._city_name = self._city_options[city_id]
+            self.data[CONF_CITY_ID] = int(city_id)
+            return await self.async_step_street_query()
+
+        try:
+            cities = await self.api.fetch_cities(
+                region_id=self.data[CONF_REGION_ID],
+                provider_id=self.data[CONF_PROVIDER_ID],
+            )
+        except YasnoApiError, TimeoutError:
+            LOGGER.warning("Failed to fetch cities")
+            error = "cannot_connect"
+        else:
+            if cities:
+                self._city_options = build_lookup_options(cities)
+                return self.async_show_form(
+                    step_id=CONF_STEP_CITY,
+                    data_schema=build_lookup_schema(CONF_STEP_CITY, self._city_options),
+                )
+            error = "no_cities"
+
+        # An empty form lets the user retry without selecting a missing city.
+        return self.async_show_form(
+            step_id=CONF_STEP_CITY, data_schema=vol.Schema({}), errors={"base": error}
+        )
 
     async def async_step_street_query(
         self,
         user_input: dict | None = None,
     ) -> ConfigFlowResult:
         """Handle street search query."""
-        errors: dict[str, str] = {}
+        if user_input is None:
+            return self._show_query_form(CONF_STEP_STREET_QUERY)
+        query = user_input[CONF_STEP_STREET_QUERY].strip()
+        if not query:
+            return self._show_query_form(
+                CONF_STEP_STREET_QUERY, "street_query_required"
+            )
 
-        if user_input is not None:
-            query = user_input[CONF_STEP_STREET_QUERY].strip()
-            if not query:
-                errors["base"] = "street_query_required"
-            else:
-                try:
-                    streets = await self.api.fetch_streets(
-                        region_id=self.data[CONF_REGION_ID],
-                        provider_id=self.data[CONF_PROVIDER_ID],
-                        query=query,
-                    )
-                except Exception:  # noqa: BLE001
-                    errors["base"] = "cannot_connect"
-                else:
-                    if not streets:
-                        errors["base"] = "no_streets"
-                    else:
-                        if len(streets) == 1:
-                            street = streets[0]
-                            self.data[CONF_STREET_ID] = street["id"]
-                            self._street_name = street["value"]
-                            return await self.async_step_house_query()
-                        self._street_options = build_lookup_options(streets)
-                        return await self.async_step_street()
+        try:
+            streets = await self.api.fetch_streets(
+                region_id=self.data[CONF_REGION_ID],
+                provider_id=self.data[CONF_PROVIDER_ID],
+                query=query,
+                city_id=self.data.get(CONF_CITY_ID),
+            )
+        except YasnoApiError, TimeoutError:
+            LOGGER.warning("Failed to fetch streets")
+            return self._show_query_form(CONF_STEP_STREET_QUERY, "cannot_connect")
 
-        return self.async_show_form(
-            step_id="street_query",
-            data_schema=build_street_query_schema(),
-            errors=errors,
-        )
+        if not streets:
+            return self._show_query_form(CONF_STEP_STREET_QUERY, "no_streets")
+        if len(streets) == 1:
+            self.data[CONF_STREET_ID] = streets[0]["id"]
+            self._street_name = streets[0]["value"]
+            return await self.async_step_house_query()
+        self._street_options = build_lookup_options(streets)
+        return await self.async_step_street()
 
     async def async_step_street(
         self,
@@ -501,7 +540,7 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="street",
-            data_schema=build_street_schema(self._street_options),
+            data_schema=build_lookup_schema(CONF_STEP_STREET, self._street_options),
             errors=errors,
         )
 
@@ -527,17 +566,20 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
                         provider_id=self.data[CONF_PROVIDER_ID],
                         street_id=street_id,
                         house_id=self.data.get(CONF_HOUSE_ID),
+                        city_id=self.data.get(CONF_CITY_ID),
                     )
-                except Exception:  # noqa: BLE001
+                except YasnoNotFoundError:
+                    errors["base"] = "no_group"
+                except YasnoApiError, TimeoutError:
+                    LOGGER.warning("Failed to fetch group by address")
                     errors["base"] = "cannot_connect"
                 else:
-                    if not group:
-                        errors["base"] = "no_group"
-                    else:
+                    if group:
                         return await self.async_step_preferences()
+                    errors["base"] = "no_group"
         return self.async_show_form(
             step_id="house",
-            data_schema=build_house_schema(self._house_options),
+            data_schema=build_lookup_schema(CONF_STEP_HOUSE, self._house_options),
             errors=errors,
         )
 
@@ -546,35 +588,28 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
         user_input: dict | None = None,
     ) -> ConfigFlowResult:
         """Handle house search query."""
-        errors: dict[str, str] = {}
+        if user_input is None:
+            return self._show_query_form(CONF_STEP_HOUSE_QUERY)
+        query = user_input[CONF_STEP_HOUSE_QUERY].strip()
+        if not query:
+            return self._show_query_form(CONF_STEP_HOUSE_QUERY, "house_query_required")
 
-        if user_input is not None:
-            query = user_input[CONF_STEP_HOUSE_QUERY].strip()
-            if not query:
-                errors["base"] = "house_query_required"
-            else:
-                street_id = self.data.get(CONF_STREET_ID)
-                try:
-                    houses = await self.api.fetch_houses(
-                        region_id=self.data[CONF_REGION_ID],
-                        provider_id=self.data[CONF_PROVIDER_ID],
-                        street_id=street_id,
-                        query=query,
-                    )
-                except Exception:  # noqa: BLE001
-                    errors["base"] = "cannot_connect"
-                else:
-                    if not houses:
-                        errors["base"] = "no_houses"
-                    else:
-                        self._house_options = build_lookup_options(houses)
-                        return await self.async_step_house()
+        try:
+            houses = await self.api.fetch_houses(
+                region_id=self.data[CONF_REGION_ID],
+                provider_id=self.data[CONF_PROVIDER_ID],
+                street_id=self.data[CONF_STREET_ID],
+                query=query,
+                city_id=self.data.get(CONF_CITY_ID),
+            )
+        except YasnoApiError, TimeoutError:
+            LOGGER.warning("Failed to fetch houses")
+            return self._show_query_form(CONF_STEP_HOUSE_QUERY, "cannot_connect")
 
-        return self.async_show_form(
-            step_id="house_query",
-            data_schema=build_house_query_schema(),
-            errors=errors,
-        )
+        if not houses:
+            return self._show_query_form(CONF_STEP_HOUSE_QUERY, "no_houses")
+        self._house_options = build_lookup_options(houses)
+        return await self.async_step_house()
 
     async def async_step_preferences(
         self,
@@ -609,6 +644,7 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
         """Handle the group step."""
         self.data.update(
             {
+                CONF_CITY_ID: None,
                 CONF_STREET_ID: None,
                 CONF_HOUSE_ID: None,
                 CONF_ADDRESS_NAME: None,

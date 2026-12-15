@@ -11,6 +11,7 @@ from homeassistant.exceptions import ConfigEntryNotReady
 from .api import YasnoApiError, YasnoNotFoundError
 from .const import (
     CONF_ADDRESS_NAME,
+    CONF_CITY_ID,
     CONF_HOUSE_ID,
     CONF_HOUSE_NAME,
     CONF_PROVIDER_ID,
@@ -60,9 +61,15 @@ async def _async_find_unique_address(
     """Reject duplicate names and competing interpretations of a legacy label."""
     region_id = entry.data[CONF_REGION_ID]
     provider_id = entry.data[CONF_PROVIDER_ID]
+    city_id = entry.data.get(CONF_CITY_ID)
     match = None
     for street_name, house_name in _address_candidates(entry):
-        streets = await api.fetch_streets(region_id, provider_id, street_name)
+        streets = await api.fetch_streets(
+            region_id=region_id,
+            provider_id=provider_id,
+            query=street_name,
+            city_id=city_id,
+        )
         streets = _exact_matches(streets, street_name)
         if not streets:
             continue
@@ -70,7 +77,13 @@ async def _async_find_unique_address(
             return None
 
         street_id = streets[0]["id"]
-        houses = await api.fetch_houses(region_id, provider_id, street_id, house_name)
+        houses = await api.fetch_houses(
+            region_id=region_id,
+            provider_id=provider_id,
+            street_id=street_id,
+            query=house_name,
+            city_id=city_id,
+        )
         houses = _exact_matches(houses, house_name)
         if not houses:
             continue
@@ -97,10 +110,11 @@ async def async_recover_address(
         if address is None:
             return None
         group = await api.fetch_group_by_address(
-            entry.data[CONF_REGION_ID],
-            entry.data[CONF_PROVIDER_ID],
-            address.street_id,
-            address.house_id,
+            region_id=entry.data[CONF_REGION_ID],
+            provider_id=entry.data[CONF_PROVIDER_ID],
+            street_id=address.street_id,
+            house_id=address.house_id,
+            city_id=entry.data.get(CONF_CITY_ID),
         )
     except YasnoNotFoundError:
         return None

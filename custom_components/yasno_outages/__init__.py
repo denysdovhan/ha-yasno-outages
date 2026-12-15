@@ -13,6 +13,7 @@ from homeassistant.loader import async_get_loaded_integration
 from .address import async_recover_address
 from .api import YasnoApi, YasnoApiError, YasnoNotFoundError
 from .const import (
+    CONF_CITY_ID,
     CONF_GROUP,
     CONF_HOUSE_ID,
     CONF_PROVIDER,
@@ -93,6 +94,7 @@ async def async_setup_entry(
 
     # Resolve group for address if group is not provided
     group = entry.data.get(CONF_GROUP)
+    city_id = entry.data.get(CONF_CITY_ID)
     street_id = entry.data.get(CONF_STREET_ID)
     house_id = entry.data.get(CONF_HOUSE_ID)
     if not group and street_id and house_id:
@@ -102,6 +104,7 @@ async def async_setup_entry(
                 provider_id=provider_id,
                 street_id=street_id,
                 house_id=house_id,
+                city_id=city_id,
             )
         except YasnoNotFoundError as err:
             group = await async_recover_address(hass, entry, bootstrap_api)

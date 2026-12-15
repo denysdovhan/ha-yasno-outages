@@ -5,12 +5,15 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from homeassistant.config_entries import SOURCE_RECONFIGURE
 
+from custom_components.yasno_outages.api import YasnoApiError, YasnoNotFoundError
 from custom_components.yasno_outages.config_flow import (
     YasnoOutagesConfigFlow,
     YasnoOutagesOptionsFlow,
 )
 from custom_components.yasno_outages.const import (
     CONF_ADDRESS_NAME,
+    CONF_CITY_ID,
+    CONF_CITY_NAME,
     CONF_FILTER_PROBABLE,
     CONF_GROUP,
     CONF_HOUSE_ID,
@@ -18,6 +21,10 @@ from custom_components.yasno_outages.const import (
     CONF_PROVIDER,
     CONF_REGION,
     CONF_STATUS_ALL_DAY_EVENTS,
+    CONF_STEP_CITY,
+    CONF_STEP_HOUSE,
+    CONF_STEP_HOUSE_QUERY,
+    CONF_STEP_STREET_QUERY,
     CONF_STREET_ID,
 )
 
@@ -280,3 +287,109 @@ async def test_reconfigure_group_mode_clears_address_fields(reconfigure_entry):
     assert flow.data[CONF_HOUSE_ID] is None
     assert flow.data[CONF_ADDRESS_NAME] is None
     assert flow.data[CONF_GROUP] == "4.2"
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        (YasnoNotFoundError("not found"), "no_group"),
+        (YasnoApiError("boom"), "cannot_connect"),
+    ],
+)
+async def test_house_step_maps_group_errors(error, expected, caplog):
+    """House step maps missing group to no_group, other errors to cannot_connect."""
+    flow = YasnoOutagesConfigFlow()
+    flow.data = {"region_id": 25, "provider_id": 902, CONF_STREET_ID: 911}
+    flow._house_options = {"41773": "1"}
+    flow.api.fetch_group_by_address = AsyncMock(side_effect=error)
+
+    result = await flow.async_step_house({CONF_STEP_HOUSE: "41773"})
+
+    assert result["errors"]["base"] == expected
+    assert "41773" not in caplog.text
+    assert "911" not in caplog.text
+    assert not any(record.exc_info for record in caplog.records)
+
+
+async def test_address_skips_cities_in_kyiv(regions_data):
+    flow = YasnoOutagesConfigFlow()
+    flow.api.regions_data = regions_data
+    flow.data = {"region_id": 25, "provider_id": 902, CONF_CITY_ID: 99}
+    flow.api.fetch_cities = AsyncMock()
+
+    result = await flow.async_step_address()
+
+    assert result["step_id"] == "street_query"
+    assert CONF_CITY_ID not in flow.data
+    flow.api.fetch_cities.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [(TimeoutError("private details"), "cannot_connect"), ([], "no_cities")],
+)
+async def test_city_list_can_be_retried(regions_data, response, error, caplog):
+    flow = YasnoOutagesConfigFlow()
+    flow.api.regions_data = regions_data
+    flow.data = {"region_id": 3, "provider_id": 303}
+    flow.api.fetch_cities = AsyncMock(
+        side_effect=[response, [{"id": 6, "value": "Дніпро"}]]
+    )
+
+    failed = await flow.async_step_address()
+    assert failed["step_id"] == CONF_STEP_CITY
+    assert failed["errors"]["base"] == error
+    assert "private details" not in caplog.text
+
+    retried = await flow.async_step_city_select(failed["data_schema"]({}))
+    assert retried["step_id"] == CONF_STEP_CITY
+    assert CONF_STEP_CITY in retried["data_schema"].schema
+
+
+async def test_city_id_passed_to_lookups_and_entry(regions_data):
+    """Choose a settlement once and use it for every lookup."""
+    flow = YasnoOutagesConfigFlow()
+    flow.api.regions_data = regions_data
+    flow.data = {"region_id": 3, "provider_id": 301}
+    flow.api.fetch_cities = AsyncMock(
+        return_value=[
+            {"id": 4, "value": "м. Верхньодніпровськ"},
+            {"id": 6, "value": "м. Дніпро"},
+        ]
+    )
+    form = await flow.async_step_address()
+    assert form["step_id"] == CONF_STEP_CITY
+    selection = form["data_schema"]({CONF_STEP_CITY: "6"})
+    streets = await flow.async_step_city_select(selection)
+    assert streets["step_id"] == "street_query"
+    flow.api.fetch_cities.assert_awaited_once_with(region_id=3, provider_id=301)
+
+    flow.api.fetch_streets = AsyncMock(
+        return_value=[{"id": 290, "value": "вул. Перемоги"}]
+    )
+    flow.api.fetch_houses = AsyncMock(return_value=[{"id": 9659, "value": "11"}])
+    flow.api.fetch_group_by_address = AsyncMock(return_value="1.1")
+
+    await flow.async_step_street_query({CONF_STEP_STREET_QUERY: "Перемог"})
+    await flow.async_step_house_query({CONF_STEP_HOUSE_QUERY: "11"})
+    result = await flow.async_step_house({CONF_STEP_HOUSE: "9659"})
+
+    assert result["step_id"] == "preferences"
+    assert flow.api.fetch_streets.call_args.kwargs["city_id"] == 6
+    assert flow.api.fetch_houses.call_args.kwargs["city_id"] == 6
+    assert flow.api.fetch_group_by_address.call_args.kwargs["city_id"] == 6
+
+    flow.data.update(
+        {
+            CONF_FILTER_PROBABLE: True,
+            CONF_STATUS_ALL_DAY_EVENTS: True,
+            CONF_PRESERVE_SCHEDULE: True,
+        }
+    )
+    data = flow._build_entry_data()
+    assert data[CONF_CITY_ID] == 6
+    assert data[CONF_CITY_NAME] == "м. Дніпро"
+    assert data["street_name"] == "вул. Перемоги"
+    assert data["house_name"] == "11"
+    assert flow._build_entry_title() == "Yasno м. Дніпро вул. Перемоги 11"
+    assert data[CONF_ADDRESS_NAME] == "м. Дніпро, вул. Перемоги 11"

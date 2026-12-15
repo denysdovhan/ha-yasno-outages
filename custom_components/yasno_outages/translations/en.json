@@ -34,6 +34,13 @@
           "group": "By group"
         }
       },
+      "city_select": {
+        "title": "Yasno Outages: City Selection",
+        "description": "Select your city, town or village.",
+        "data": {
+          "city_select": "Select your settlement:"
+        }
+      },
       "street_query": {
         "title": "Yasno Outages: Street Search",
         "description": "Type part of your street name to narrow the search.",
@@ -105,6 +112,7 @@
       "cannot_connect": "Failed to connect to Yasno API.",
       "street_query_required": "Street search query is required.",
       "house_query_required": "House search query is required.",
+      "no_cities": "No settlements available for this provider. Try again.",
       "no_streets": "No streets found for this query.",
       "no_houses": "No houses found for this street.",
       "no_group": "Failed to resolve group for this address."
