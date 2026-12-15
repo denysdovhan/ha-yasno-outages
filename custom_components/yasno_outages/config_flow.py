@@ -25,6 +25,7 @@ from homeassistant.helpers.selector import (
 from .api import YasnoApi
 from .const import (
     CONF_ADDRESS_NAME,
+    CONF_EMERGENCY_STATUS_ONLY,
     CONF_FILTER_PROBABLE,
     CONF_GROUP,
     CONF_HOUSE_ID,
@@ -233,6 +234,12 @@ def build_preferences_schema(
                 ),
             ): bool,
             vol.Required(
+                CONF_EMERGENCY_STATUS_ONLY,
+                default=get_config_value(
+                    config_entry, CONF_EMERGENCY_STATUS_ONLY, default=False
+                ),
+            ): bool,
+            vol.Required(
                 CONF_PRESERVE_SCHEDULE,
                 default=get_config_value(
                     config_entry,
@@ -300,6 +307,7 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_PROVIDER_ID: self.data[CONF_PROVIDER_ID],
             CONF_FILTER_PROBABLE: self.data[CONF_FILTER_PROBABLE],
             CONF_STATUS_ALL_DAY_EVENTS: self.data[CONF_STATUS_ALL_DAY_EVENTS],
+            CONF_EMERGENCY_STATUS_ONLY: self.data[CONF_EMERGENCY_STATUS_ONLY],
             CONF_PRESERVE_SCHEDULE: self.data[CONF_PRESERVE_SCHEDULE],
         }
         if self.data.get(CONF_GROUP):
@@ -345,6 +353,7 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
                 CONF_SCAN_INTERVAL: scan_interval,
                 CONF_FILTER_PROBABLE: self.data[CONF_FILTER_PROBABLE],
                 CONF_STATUS_ALL_DAY_EVENTS: self.data[CONF_STATUS_ALL_DAY_EVENTS],
+                CONF_EMERGENCY_STATUS_ONLY: self.data[CONF_EMERGENCY_STATUS_ONLY],
                 CONF_PRESERVE_SCHEDULE: self.data[CONF_PRESERVE_SCHEDULE],
             }
         )

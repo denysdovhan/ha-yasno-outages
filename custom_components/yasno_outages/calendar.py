@@ -15,6 +15,7 @@ from homeassistant.components.calendar import (
 from homeassistant.util import dt as dt_utils
 
 from .api.models import OutageSource
+from .const import STATE_STATUS_EMERGENCY_SHUTDOWNS
 from .entity import YasnoOutagesEntity
 from .helpers import merge_consecutive_outages
 
@@ -128,6 +129,11 @@ class YasnoPlannedOutagesCalendar(YasnoOutagesEntity, CalendarEntity):
         end_date: datetime.datetime,
     ) -> CalendarEvent | None:
         """Create a status event for a specific date."""
+        if (
+            self.coordinator.emergency_status_only
+            and status != STATE_STATUS_EMERGENCY_SHUTDOWNS
+        ):
+            return None
         if date and status and start_date.date() <= date <= end_date.date():
             return to_all_day_calendar_event(self.coordinator, date, status)
         return None

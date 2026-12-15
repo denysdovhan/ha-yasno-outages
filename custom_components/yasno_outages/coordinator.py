@@ -24,6 +24,7 @@ from .api.const import (
 from .api.models import OutageSource
 from .const import (
     CONF_ADDRESS_NAME,
+    CONF_EMERGENCY_STATUS_ONLY,
     CONF_FILTER_PROBABLE,
     CONF_GROUP,
     CONF_PRESERVE_SCHEDULE,
@@ -150,6 +151,10 @@ class YasnoOutagesCoordinator(DataUpdateCoordinator):
         self.status_all_day_events = config_entry.options.get(
             CONF_STATUS_ALL_DAY_EVENTS,
             config_entry.data.get(CONF_STATUS_ALL_DAY_EVENTS, True),
+        )
+        self.emergency_status_only = config_entry.options.get(
+            CONF_EMERGENCY_STATUS_ONLY,
+            config_entry.data.get(CONF_EMERGENCY_STATUS_ONLY, False),
         )
         self.preserve_schedule = config_entry.options.get(
             CONF_PRESERVE_SCHEDULE,

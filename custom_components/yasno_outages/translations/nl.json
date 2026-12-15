@@ -81,12 +81,14 @@
           "scan_interval": "Updatefrequentie",
           "filter_probable": "Verberg waarschijnlijke onderbrekingen op geplande dagen",
           "status_all_day_events": "Toon status-evenementen voor de hele dag",
+          "emergency_status_only": "Alleen de status van noodafschakelingen tonen",
           "preserve_schedule": "Behoud het laatste schema bij noodafschakelingen"
         },
         "data_description": {
           "scan_interval": "Aantal minuten tussen updates",
           "filter_probable": "Verbergt waarschijnlijke onderbrekingen in de kalender op dagen waarop een gepland schema beschikbaar is",
           "status_all_day_events": "Voegt kalenderitems voor de hele dag toe die de status van de onderbrekingen van vandaag en morgen beschrijven",
+          "emergency_status_only": "Als status-evenementen voor de hele dag zijn ingeschakeld, zie je alleen de status van noodafschakelingen. Geplande onderbrekingen blijven zichtbaar.",
           "preserve_schedule": "Toont het laatst bekende schema voor dezelfde datum in de kalender als Yasno een noodafschakeling zonder tijdvakken meldt. Deze tijden kunnen verouderd zijn."
         }
       },
@@ -119,12 +121,14 @@
           "scan_interval": "Updatefrequentie",
           "filter_probable": "Verberg waarschijnlijke onderbrekingen wanneer een gepland schema beschikbaar is",
           "status_all_day_events": "Toon status-evenementen voor de hele dag",
+          "emergency_status_only": "Alleen de status van noodafschakelingen tonen",
           "preserve_schedule": "Behoud het laatste schema bij noodafschakelingen"
         },
         "data_description": {
           "scan_interval": "Aantal minuten tussen updates",
           "filter_probable": "Verbergt waarschijnlijke onderbrekingen als er een gepland schema is",
           "status_all_day_events": "Voegt kalenderitems voor de hele dag toe die de status van vandaag en morgen beschrijven",
+          "emergency_status_only": "Als status-evenementen voor de hele dag zijn ingeschakeld, zie je alleen de status van noodafschakelingen. Geplande onderbrekingen blijven zichtbaar.",
           "preserve_schedule": "Toont het laatst bekende schema voor dezelfde datum in de kalender als Yasno een noodafschakeling zonder tijdvakken meldt. Deze tijden kunnen verouderd zijn."
         }
       }

@@ -28,7 +28,9 @@ from custom_components.yasno_outages.api.const import (
 from custom_components.yasno_outages.api.models import OutageSource
 from custom_components.yasno_outages.calendar import YasnoPlannedOutagesCalendar
 from custom_components.yasno_outages.const import (
+    CONF_EMERGENCY_STATUS_ONLY,
     CONF_PRESERVE_SCHEDULE,
+    CONF_STATUS_ALL_DAY_EVENTS,
     STATE_NORMAL,
     STATE_OUTAGE,
     STATE_STATUS_EMERGENCY_SHUTDOWNS,
@@ -766,6 +768,38 @@ async def test_diagnostics_with_id_only_entry_and_no_outages(
     regions_data[0]["value"] = "Renamed region"
     assert coordinator.region_name == "Renamed region"
     json.dumps(diagnostics)
+
+
+@pytest.mark.parametrize(
+    ("options", "expected_statuses"),
+    [
+        ({}, [STATE_STATUS_SCHEDULE_APPLIES, STATE_STATUS_EMERGENCY_SHUTDOWNS]),
+        ({CONF_EMERGENCY_STATUS_ONLY: True}, [STATE_STATUS_EMERGENCY_SHUTDOWNS]),
+        ({CONF_STATUS_ALL_DAY_EVENTS: False, CONF_EMERGENCY_STATUS_ONLY: True}, []),
+    ],
+)
+async def test_calendar_filters_only_all_day_statuses(
+    config_entry, planned_outage_data, today, options, expected_statuses
+):
+    tomorrow = today + timedelta(days=1)
+    config_entry.options = options
+    planned_outage_data["3.1"]["today"]["status"] = API_STATUS_SCHEDULE_APPLIES
+    planned_outage_data["3.1"]["tomorrow"]["status"] = API_STATUS_EMERGENCY_SHUTDOWNS
+    api = YasnoApi(region_id=25, provider_id=902, group="3.1")
+    api.planned.planned_outages_data = planned_outage_data
+    with patch("homeassistant.helpers.frame.report_usage"):
+        coordinator = YasnoOutagesCoordinator(MagicMock(), config_entry, api)
+    calendar = YasnoPlannedOutagesCalendar(coordinator)
+    events = await calendar.async_get_events(
+        coordinator.hass, today, tomorrow + timedelta(days=1)
+    )
+
+    assert [event.description for event in events if event.all_day] == expected_statuses
+    assert [event.start for event in events if not event.all_day] == [
+        today + timedelta(hours=16),
+        tomorrow + timedelta(hours=15),
+    ]
+    assert coordinator.status_today == STATE_STATUS_SCHEDULE_APPLIES
 
 
 @pytest.mark.parametrize(
