@@ -294,7 +294,7 @@ This project is developed from Devcontainer described in `.devcontainer.json` fi
 - **Config flow**
   - Config entry v4 stores `region_id` and `provider_id` in data; resolve display names through API ID lookups. Legacy names migrate during setup so API failures remain retryable.
   - Legacy Kyiv DTEK names migrate by the shared `ДТЕК КИЇВСЬКІ ЕЛЕКТРОМЕРЕЖІ` name only when exactly one provider matches in the same region.
-  - Location fields belong in data; options hold preferences only. Address mode retains `street_id`, `house_id`, and `address_name`, resolving the group on every setup without persisting it.
+  - Location fields belong in data; options hold preferences only. Address mode retains `street_id`, `house_id`, and `address_name`, resolving the group on every setup without persisting it. On 404, recover IDs using verified `street_name` and `house_name` or legacy `address_name`. Require one exact match at each step, retry temporary failures, and save only after group lookup succeeds.
   - Multi-step: Region → Service (DSO) → Group
   - Auto-skip: If only one service available, auto-select it and skip to group step
   - Options flow: Same steps as config flow, allows reconfiguration

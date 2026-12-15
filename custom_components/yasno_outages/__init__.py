@@ -10,6 +10,7 @@ from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.loader import async_get_loaded_integration
 
+from .address import async_recover_address
 from .api import YasnoApi, YasnoApiError, YasnoNotFoundError
 from .const import (
     CONF_GROUP,
@@ -103,9 +104,13 @@ async def async_setup_entry(
                 house_id=house_id,
             )
         except YasnoNotFoundError as err:
-            await async_create_stale_address_issue(hass, entry)
-            msg = "Address no longer found; reconfigure integration entry"
-            raise ConfigEntryError(msg) from err
+            group = await async_recover_address(hass, entry, bootstrap_api)
+            if not group:
+                await async_create_stale_address_issue(hass, entry)
+                msg = "Address no longer found; reconfigure integration entry"
+                raise ConfigEntryError(msg) from err
+        except (YasnoApiError, TimeoutError) as err:
+            raise ConfigEntryNotReady from err
 
     # If group is not resolved, return error
     if not group:
