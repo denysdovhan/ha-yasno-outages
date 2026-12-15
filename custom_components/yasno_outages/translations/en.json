@@ -81,7 +81,7 @@
           "scan_interval": "Update interval",
           "filter_probable": "Hide probable outages for planned days",
           "status_all_day_events": "Show status all-day events",
-          "emergency_status_only": "Show only emergency statuses",
+          "emergency_status_only": "Show only emergency all-day status events",
           "preserve_schedule": "Keep the last schedule during emergency outages"
         },
         "data_description": {
@@ -121,7 +121,7 @@
           "scan_interval": "Update interval",
           "filter_probable": "Hide probable outages when planned schedule is available",
           "status_all_day_events": "Show status all-day events",
-          "emergency_status_only": "Show only emergency statuses",
+          "emergency_status_only": "Show only emergency all-day status events",
           "preserve_schedule": "Keep the last schedule during emergency outages"
         },
         "data_description": {
