@@ -107,6 +107,8 @@ async def test_house_step_updates_entry_and_schedules_reload(regions_data):
     assert updated_data[CONF_STREET_ID] == 1061
     assert updated_data[CONF_HOUSE_ID] == 26887
     assert updated_data[CONF_ADDRESS_NAME] == "Салютна 2"
+    assert updated_data["street_name"] == "Салютна"
+    assert updated_data["house_name"] == "2"
     assert updated_data[CONF_GROUP] is None
     updated_options = update_call.kwargs["options"]
     assert updated_options == {"scan_interval": 5}

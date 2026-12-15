@@ -12,7 +12,11 @@ from custom_components.yasno_outages import (
     async_remove_entry,
     async_setup_entry,
 )
-from custom_components.yasno_outages.api import YasnoApiError, YasnoNotFoundError
+from custom_components.yasno_outages.api import (
+    YasnoApi,
+    YasnoApiError,
+    YasnoNotFoundError,
+)
 from custom_components.yasno_outages.const import DOMAIN
 from custom_components.yasno_outages.coordinator import create_schedule_store
 
@@ -402,14 +406,13 @@ async def test_legacy_migration_resolves_names_during_setup(
     assert config_entry.options == {"scan_interval": 5}
 
 
-def _address_entry_with_names(config_entry):
+def _set_address_entry(config_entry, **names):
     config_entry.data = {
         "region_id": 25,
         "provider_id": 902,
         "street_id": 1061,
         "house_id": 26887,
-        "street_name": "Салютна",
-        "house_name": "2",
+        **names,
     }
     config_entry.version = 4
     config_entry.minor_version = 0
@@ -418,7 +421,7 @@ def _address_entry_with_names(config_entry):
 async def test_address_setup_reresolves_ids_from_saved_names(
     hass, config_entry, setup_dependencies, regions_data
 ):
-    _address_entry_with_names(config_entry)
+    _set_address_entry(config_entry, street_name="Салютна", house_name="2")
     request, create_issue = setup_dependencies
     request.side_effect = [
         regions_data,
@@ -438,7 +441,7 @@ async def test_address_setup_reresolves_ids_from_saved_names(
 async def test_address_setup_falls_back_to_repair_without_a_name_match(
     hass, config_entry, setup_dependencies, regions_data
 ):
-    _address_entry_with_names(config_entry)
+    _set_address_entry(config_entry, street_name="Салютна", house_name="2")
     request, create_issue = setup_dependencies
     request.side_effect = [regions_data, YasnoNotFoundError("gone"), []]
 
@@ -453,7 +456,7 @@ async def test_address_setup_falls_back_to_repair_without_a_name_match(
 async def test_address_reresolve_retries_on_network_error(
     hass, config_entry, setup_dependencies, regions_data
 ):
-    _address_entry_with_names(config_entry)
+    _set_address_entry(config_entry, street_name="Салютна", house_name="2")
     request, create_issue = setup_dependencies
     request.side_effect = [
         regions_data,
@@ -471,7 +474,7 @@ async def test_address_reresolve_retries_on_network_error(
 async def test_address_setup_retries_group_lookup_failure(
     hass, config_entry, setup_dependencies, regions_data, error
 ):
-    _address_entry_with_names(config_entry)
+    _set_address_entry(config_entry, street_name="Салютна", house_name="2")
     request, create_issue = setup_dependencies
     request.side_effect = [regions_data, error]
 
@@ -481,32 +484,33 @@ async def test_address_setup_retries_group_lookup_failure(
     create_issue.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("street", "house"),
+    [
+        ("Салютна", "2"),
+        ("Героїв Дніпра", "22Б"),
+        ("Салютна", "2 секція 1"),
+        ("Вулиця 8 Березня", "4"),
+    ],
+)
 async def test_address_setup_heals_legacy_entry_from_address_name(
-    hass, config_entry, setup_dependencies, regions_data
+    hass, config_entry, setup_dependencies, street, house
 ):
-    config_entry.data = {
-        "region_id": 25,
-        "provider_id": 902,
-        "street_id": 1061,
-        "house_id": 26887,
-        "address_name": "Салютна 2",
-    }
-    config_entry.version = 4
-    config_entry.minor_version = 0
+    _set_address_entry(config_entry, address_name=f"{street} {house}")
     request, create_issue = setup_dependencies
     request.side_effect = [
-        regions_data,
+        request.return_value,
         YasnoNotFoundError("gone"),
-        [{"id": 2000, "value": "Салютна"}],
-        [{"id": 777, "value": "2"}],
+        [{"id": 777, "value": house}],
         {"group": 1, "subgroup": 1},
     ]
-
-    assert await async_setup_entry(hass, config_entry) is True
+    streets = [{"id": 2000, "value": street}]
+    with patch.object(YasnoApi, "fetch_streets", return_value=streets):
+        assert await async_setup_entry(hass, config_entry) is True
     assert config_entry.data["street_id"] == 2000
     assert config_entry.data["house_id"] == 777
-    assert config_entry.data["street_name"] == "Салютна"
-    assert config_entry.data["house_name"] == "2"
+    assert config_entry.data["street_name"] == street
+    assert config_entry.data["house_name"] == house
     create_issue.assert_not_called()
 
 
@@ -514,16 +518,7 @@ async def test_address_setup_heals_legacy_entry_from_address_name(
 async def test_address_setup_legacy_name_without_match_requires_repair(
     hass, config_entry, setup_dependencies, regions_data, address_name
 ):
-    config_entry.data = {
-        "region_id": 25,
-        "provider_id": 902,
-        "street_id": 1061,
-        "house_id": 26887,
-        "address_name": "Салютна 2",
-    }
-    config_entry.data["address_name"] = address_name
-    config_entry.version = 4
-    config_entry.minor_version = 0
+    _set_address_entry(config_entry, address_name=address_name)
     request, create_issue = setup_dependencies
     request.side_effect = [regions_data, YasnoNotFoundError("gone"), []]
 
@@ -531,3 +526,67 @@ async def test_address_setup_legacy_name_without_match_requires_repair(
         await async_setup_entry(hass, config_entry)
 
     create_issue.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "responses",
+    [
+        [[{"id": 1, "value": "Салютна"}, {"id": 2, "value": "Салютна"}]],
+        [[{"id": 1, "value": "Салютна"}, {"id": 2, "value": " салютна "}]],
+        [
+            [{"id": 1, "value": "Салютна"}],
+            [{"id": 2, "value": "2"}, {"id": 3, "value": "2"}],
+        ],
+        [
+            [{"id": 1, "value": "Салютна"}],
+            [{"id": 2, "value": "2"}],
+            YasnoNotFoundError(),
+        ],
+    ],
+    ids=["duplicate-street", "normalized-duplicate", "duplicate-house", "repeat-404"],
+)
+async def test_unresolved_address_keeps_saved_ids(
+    hass, config_entry, setup_dependencies, regions_data, responses
+):
+    _set_address_entry(config_entry, street_name="Салютна", house_name="2")
+    original = dict(config_entry.data)
+    request, create_issue = setup_dependencies
+    request.side_effect = [regions_data, YasnoNotFoundError(), *responses]
+
+    with pytest.raises(ConfigEntryError, match="reconfigure"):
+        await async_setup_entry(hass, config_entry)
+
+    create_issue.assert_called_once()
+    assert config_entry.data == original
+
+
+@pytest.mark.parametrize(
+    "first_streets",
+    [
+        [{"id": 10, "value": "Салютна"}],
+        [{"id": 10, "value": "Салютна"}, {"id": 12, "value": "Салютна"}],
+    ],
+    ids=["two-valid-splits", "duplicate-street"],
+)
+async def test_ambiguous_legacy_address_requires_repair(
+    hass, config_entry, setup_dependencies, first_streets
+):
+    _set_address_entry(config_entry, address_name="Салютна 2 1")
+    request, create_issue = setup_dependencies
+    request.side_effect = [
+        request.return_value,
+        YasnoNotFoundError(),
+        {"group": 1, "subgroup": 1},
+    ]
+    streets = [*first_streets, {"id": 20, "value": "Салютна 2"}]
+    houses = [{"id": 11, "value": "2 1"}, {"id": 21, "value": "1"}]
+    with (
+        patch.object(YasnoApi, "fetch_streets", return_value=streets),
+        patch.object(YasnoApi, "fetch_houses", return_value=houses),
+        pytest.raises(ConfigEntryError, match="reconfigure"),
+    ):
+        await async_setup_entry(hass, config_entry)
+
+    create_issue.assert_called_once()
+    assert config_entry.data["street_id"] == 1061
+    assert config_entry.data["house_id"] == 26887

@@ -252,6 +252,8 @@ async def test_reconfigure_address_mode_clears_group(reconfigure_entry, regions_
     assert data[CONF_STREET_ID] == 1061
     assert data[CONF_HOUSE_ID] == 26887
     assert data[CONF_ADDRESS_NAME] == "Салютна 2"
+    assert data["street_name"] == "Салютна"
+    assert data["house_name"] == "2"
 
 
 async def test_reconfigure_group_mode_clears_address_fields(reconfigure_entry):
