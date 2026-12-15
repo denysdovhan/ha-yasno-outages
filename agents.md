@@ -297,6 +297,7 @@ This project is developed from Devcontainer described in `.devcontainer.json` fi
   - Location fields belong in data; options hold preferences only. Address mode retains `street_id`, `house_id`, and `address_name`, resolving the group on every setup without persisting it. On 404, recover IDs using verified `street_name` and `house_name` or legacy `address_name`. Require one exact match at each step, retry temporary failures, and save only after group lookup succeeds.
   - Multi-step: Region → Service (DSO) → Group
   - Auto-skip: If only one service available, auto-select it and skip to group step
+  - Address mode: use the selected region's `hasCities` flag to show one settlement selector populated from the provider’s full list. Save `city_id` and `city_name`. Include `cityId` in street, house, and group lookups during setup, recovery, and repair only when set.
   - Options flow: Same steps as config flow, allows reconfiguration
   - No duplicate detection needed: Each entry is unique (users may want multiple groups)
   - API calls in flow: Fetch regions list, then services for region, then groups for service

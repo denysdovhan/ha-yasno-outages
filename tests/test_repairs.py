@@ -118,6 +118,41 @@ async def test_house_step_updates_entry_and_schedules_reload(regions_data):
     )
 
 
+async def test_repair_preserves_settlement(regions_data):
+    entry = _build_entry()
+    entry.data = {
+        "region_id": 3,
+        "provider_id": 301,
+        "city_id": 4,
+        "city_name": "м. Верхньодніпровськ",
+    }
+    flow = StaleAddressRepairFlow(entry)
+    flow.hass = MagicMock()
+    flow.handler = DOMAIN
+    flow.flow_id = "flow-1"
+    flow._api.regions_data = regions_data
+    flow._api.fetch_streets = AsyncMock(
+        return_value=[{"id": 123, "value": "вул. Перемоги"}]
+    )
+    flow._api.fetch_houses = AsyncMock(return_value=[{"id": 456, "value": "2"}])
+    flow._api.fetch_group_by_address = AsyncMock(return_value="1.1")
+
+    await flow.async_step_street_query({"street_query": "Перемоги"})
+    await flow.async_step_house_query({"house_query": "2"})
+    await flow.async_step_house({"house": "456"})
+
+    for lookup in (
+        flow._api.fetch_streets,
+        flow._api.fetch_houses,
+        flow._api.fetch_group_by_address,
+    ):
+        assert lookup.await_args.kwargs["city_id"] == 4
+    saved = flow.hass.config_entries.async_update_entry.call_args.kwargs
+    assert saved["data"]["city_id"] == 4
+    assert saved["data"][CONF_ADDRESS_NAME] == "м. Верхньодніпровськ, вул. Перемоги 2"
+    assert saved["title"] == "Yasno м. Верхньодніпровськ вул. Перемоги 2"
+
+
 async def test_repair_street_query_uses_legacy_address_fallback():
     """Repair street query description includes current address_name."""
     entry = _build_entry()

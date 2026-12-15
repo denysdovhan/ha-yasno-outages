@@ -418,10 +418,13 @@ def _set_address_entry(config_entry, **names):
     config_entry.minor_version = 0
 
 
+@pytest.mark.parametrize(
+    "location", [{}, {"region_id": 3, "provider_id": 301, "city_id": 6}]
+)
 async def test_address_setup_reresolves_ids_from_saved_names(
-    hass, config_entry, setup_dependencies, regions_data
+    hass, config_entry, setup_dependencies, regions_data, location
 ):
-    _set_address_entry(config_entry, street_name="Салютна", house_name="2")
+    _set_address_entry(config_entry, street_name="Салютна", house_name="2", **location)
     request, create_issue = setup_dependencies
     request.side_effect = [
         regions_data,
@@ -432,6 +435,10 @@ async def test_address_setup_reresolves_ids_from_saved_names(
     ]
 
     assert await async_setup_entry(hass, config_entry) is True
+    lookups = request.await_args_list[1:]
+    assert len(lookups) == 4
+    for lookup in lookups:
+        assert lookup.kwargs["params"].get("cityId") == location.get("city_id")
     assert config_entry.data["street_id"] == 2000
     assert config_entry.data["house_id"] == 777
     assert config_entry.runtime_data.api.planned.group == "1.1"
