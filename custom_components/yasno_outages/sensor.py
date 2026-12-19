@@ -13,10 +13,14 @@ from homeassistant.components.sensor import (
 from homeassistant.components.sensor.const import SensorDeviceClass
 from homeassistant.const import STATE_UNKNOWN, EntityCategory
 
+from .api import is_volyn_region
 from .const import (
     ATTR_EVENT_END,
     ATTR_EVENT_START,
     ATTR_EVENT_TYPE,
+    ATTR_IMAGE_TODAY_URL,
+    ATTR_IMAGE_TOMORROW_URL,
+    ATTR_QUEUE,
     STATE_NORMAL,
     STATE_OUTAGE,
     STATE_STATUS_EMERGENCY_SHUTDOWNS,
@@ -160,8 +164,18 @@ class YasnoOutagesSensor(YasnoOutagesEntity, SensorEntity):
             return None
         # Get the current event to provide additional context
         event = self.coordinator.current_event
-        return {
+        attrs: dict[str, Any] = {
             ATTR_EVENT_TYPE: event.event_type.value if event else STATE_UNKNOWN,
             ATTR_EVENT_START: event.start.isoformat() if event else None,
             ATTR_EVENT_END: event.end.isoformat() if event else None,
         }
+        if is_volyn_region(self.coordinator.region_id):
+            attrs[ATTR_QUEUE] = (
+                self.coordinator.api.planned.volyn_detected_queue
+                or self.coordinator.group
+            )
+            attrs[ATTR_IMAGE_TODAY_URL] = self.coordinator.api.planned.image_today_url
+            attrs[ATTR_IMAGE_TOMORROW_URL] = (
+                self.coordinator.api.planned.image_tomorrow_url
+            )
+        return attrs

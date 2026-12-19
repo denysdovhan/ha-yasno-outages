@@ -13,6 +13,7 @@ from .const import (
     PROBABLE_OUTAGES_ENDPOINT,
 )
 from .models import OutageEvent, OutageSlot, OutageSource, YasnoApiError
+from .volyn import is_volyn_region
 
 LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +37,11 @@ class ProbableOutagesApi(BaseYasnoApi):
             LOGGER.warning(
                 "Region and Provider ID must be set before fetching probable outages",
             )
+            return
+
+        if is_volyn_region(self.region_id):
+            # Volynoblenergo does not publish a weekly probable schedule API.
+            self.probable_outages_data = {}
             return
 
         url = PROBABLE_OUTAGES_ENDPOINT

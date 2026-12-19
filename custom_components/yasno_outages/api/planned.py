@@ -16,6 +16,7 @@ from .const import (
     PLANNED_OUTAGES_ENDPOINT,
 )
 from .models import OutageEvent, OutageSource, YasnoApiError
+from .volyn import VolynAddress, VolynOutagesClient, is_volyn_region
 
 LOGGER = logging.getLogger(__name__)
 
@@ -28,10 +29,16 @@ class PlannedOutagesApi(BaseYasnoApi):
         region_id: int | None = None,
         provider_id: int | None = None,
         group: str | None = None,
+        *,
+        volyn_address: VolynAddress | None = None,
     ) -> None:
         """Initialize the PlannedOutagesApi."""
         super().__init__(region_id, provider_id, group)
         self.planned_outages_data = None
+        self.volyn_address = volyn_address
+        self.volyn_detected_queue: str | None = None
+        self.image_today_url: str | None = None
+        self.image_tomorrow_url: str | None = None
 
     async def fetch_planned_outages_data(self) -> None:
         """Fetch planned outages data for the configured region and provider."""
@@ -39,6 +46,28 @@ class PlannedOutagesApi(BaseYasnoApi):
             LOGGER.warning(
                 "Region ID and Provider ID must be set before fetching planned outages",
             )
+            return
+
+        if is_volyn_region(self.region_id):
+            if (
+                self.volyn_address is None
+                or not self.volyn_address.city
+                or not self.volyn_address.street
+            ):
+                LOGGER.warning(
+                    "Volyn city and street must be set before fetching planned outages",
+                )
+                return
+            result = await VolynOutagesClient().fetch_planned_outages(
+                city=self.volyn_address.city,
+                street=self.volyn_address.street,
+                house=self.volyn_address.house,
+                fallback_group=self.group,
+            )
+            self.planned_outages_data = result.planned_outages_data
+            self.volyn_detected_queue = result.detected_queue
+            self.image_today_url = result.image_today_url
+            self.image_tomorrow_url = result.image_tomorrow_url
             return
 
         url = PLANNED_OUTAGES_ENDPOINT.format(

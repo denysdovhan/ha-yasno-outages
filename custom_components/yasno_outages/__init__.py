@@ -11,7 +11,14 @@ from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.loader import async_get_loaded_integration
 
 from .address import async_recover_address
-from .api import YasnoApi, YasnoApiError, YasnoNotFoundError
+from .api import (
+    VolynAddress,
+    YasnoApi,
+    YasnoApiError,
+    YasnoNotFoundError,
+    get_volyn_region_data,
+    is_volyn_region,
+)
 from .const import (
     CONF_GROUP,
     CONF_HOUSE_ID,
@@ -20,6 +27,9 @@ from .const import (
     CONF_REGION,
     CONF_REGION_ID,
     CONF_STREET_ID,
+    CONF_VOLYN_CITY,
+    CONF_VOLYN_HOUSE,
+    CONF_VOLYN_STREET,
 )
 from .coordinator import YasnoOutagesCoordinator, create_schedule_store
 from .data import YasnoOutagesData
@@ -39,6 +49,20 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.CALENDAR, Platform.SENSOR]
+
+
+def _build_volyn_address(
+    entry: ConfigEntry,
+    region_id: int | None,
+) -> VolynAddress | None:
+    """Build VolynAddress for Volynoblenergo config entries."""
+    if not is_volyn_region(region_id):
+        return None
+    return VolynAddress(
+        city=entry.data.get(CONF_VOLYN_CITY, ""),
+        street=entry.data.get(CONF_VOLYN_STREET, ""),
+        house=entry.data.get(CONF_VOLYN_HOUSE) or None,
+    )
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -73,10 +97,13 @@ async def async_setup_entry(
 
     # Setup API for resolving region and provider ids
     bootstrap_api = YasnoApi()
-    try:
-        await bootstrap_api.fetch_regions()
-    except (YasnoApiError, TimeoutError) as err:
-        raise ConfigEntryNotReady from err
+    if is_volyn_region(region_id):
+        bootstrap_api.regions_data = [get_volyn_region_data()]
+    else:
+        try:
+            await bootstrap_api.fetch_regions()
+        except (YasnoApiError, TimeoutError) as err:
+            raise ConfigEntryNotReady from err
 
     try:
         async_migrate_entry_data(hass, entry, bootstrap_api)
@@ -122,6 +149,7 @@ async def async_setup_entry(
         region_id=region_id,
         provider_id=provider_id,
         group=group,
+        volyn_address=_build_volyn_address(entry, region_id),
     )
     api.regions_data = bootstrap_api.regions_data
 

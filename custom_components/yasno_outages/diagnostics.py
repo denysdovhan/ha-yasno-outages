@@ -20,6 +20,9 @@ from .const import (
     CONF_REGION_ID,
     CONF_STATUS_ALL_DAY_EVENTS,
     CONF_STREET_ID,
+    CONF_VOLYN_CITY,
+    CONF_VOLYN_HOUSE,
+    CONF_VOLYN_STREET,
 )
 
 if TYPE_CHECKING:
@@ -51,6 +54,9 @@ async def async_get_config_entry_diagnostics(
                 "group": data.get(CONF_GROUP),
                 "street_id": data.get(CONF_STREET_ID),
                 "house_id": data.get(CONF_HOUSE_ID),
+                "volyn_city": data.get(CONF_VOLYN_CITY),
+                "volyn_street": data.get(CONF_VOLYN_STREET),
+                "volyn_house_present": bool(data.get(CONF_VOLYN_HOUSE)),
                 "address_name_present": bool(data.get(CONF_ADDRESS_NAME)),
                 "filter_probable": data.get(CONF_FILTER_PROBABLE),
                 "status_all_day_events": data.get(CONF_STATUS_ALL_DAY_EVENTS),
@@ -95,6 +101,8 @@ async def async_get_config_entry_diagnostics(
             "regions_data": api.regions_data,
             "planned_outages_data": api.planned.planned_outages_data,
             "probable_outages_data": api.probable.probable_outages_data,
+            "image_today_url": api.planned.image_today_url,
+            "image_tomorrow_url": api.planned.image_tomorrow_url,
         },
         "error": {
             "last_exception": (
