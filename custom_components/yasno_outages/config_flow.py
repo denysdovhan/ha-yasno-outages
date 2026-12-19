@@ -22,7 +22,7 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
 )
 
-from .api import YasnoApi
+from .api import VolynOutagesClient, YasnoApi, YasnoApiError, is_volyn_region
 from .const import (
     CONF_ADDRESS_NAME,
     CONF_FILTER_PROBABLE,
@@ -41,6 +41,9 @@ from .const import (
     CONF_STEP_STREET_QUERY,
     CONF_STREET_ID,
     CONF_STREET_NAME,
+    CONF_VOLYN_CITY,
+    CONF_VOLYN_HOUSE,
+    CONF_VOLYN_STREET,
     DEFAULT_PRESERVE_SCHEDULE,
     DOMAIN,
     LOCATION_CONFIG_KEYS,
@@ -77,6 +80,42 @@ def build_address_entry_title(
 ) -> str:
     """Build a descriptive title from region, provider, and address."""
     return f"Yasno {region} {street} {house}"
+
+
+def build_volyn_entry_title(
+    *,
+    provider: str,
+    address: str,
+    group: str,
+) -> str:
+    """Build a descriptive title for a Volynoblenergo entry."""
+    return f"{provider} {address} ({group})"
+
+
+def build_volyn_address_schema(
+    config_entry: ConfigEntry | None,
+) -> vol.Schema:
+    """Build the schema for Volynoblenergo address input."""
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_VOLYN_CITY,
+                default=get_config_value(config_entry, CONF_VOLYN_CITY, "") or "",
+            ): str,
+            vol.Required(
+                CONF_VOLYN_STREET,
+                default=get_config_value(config_entry, CONF_VOLYN_STREET, "") or "",
+            ): str,
+            vol.Optional(
+                CONF_VOLYN_HOUSE,
+                default=get_config_value(config_entry, CONF_VOLYN_HOUSE, "") or "",
+            ): str,
+            vol.Optional(
+                CONF_GROUP,
+                default=get_config_value(config_entry, CONF_GROUP, "") or "",
+            ): str,
+        }
+    )
 
 
 def build_region_schema(
@@ -302,6 +341,15 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_STATUS_ALL_DAY_EVENTS: self.data[CONF_STATUS_ALL_DAY_EVENTS],
             CONF_PRESERVE_SCHEDULE: self.data[CONF_PRESERVE_SCHEDULE],
         }
+        if is_volyn_region(self.data[CONF_REGION_ID]):
+            return {
+                **common_data,
+                CONF_GROUP: self.data[CONF_GROUP],
+                CONF_VOLYN_CITY: self.data[CONF_VOLYN_CITY],
+                CONF_VOLYN_STREET: self.data[CONF_VOLYN_STREET],
+                CONF_VOLYN_HOUSE: self.data.get(CONF_VOLYN_HOUSE, ""),
+                CONF_ADDRESS_NAME: self.data[CONF_ADDRESS_NAME],
+            }
         if self.data.get(CONF_GROUP):
             return {**common_data, CONF_GROUP: self.data[CONF_GROUP]}
         return {
@@ -316,6 +364,15 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
     def _build_entry_title(self) -> str:
         """Build config-entry title from current flow data."""
         region = self.api.get_region_by_id(self.data[CONF_REGION_ID])
+        if is_volyn_region(self.data[CONF_REGION_ID]):
+            provider = self.api.get_provider_by_id(
+                self.data[CONF_REGION_ID], self.data[CONF_PROVIDER_ID]
+            )
+            return build_volyn_entry_title(
+                provider=provider["name"],
+                address=self.data[CONF_ADDRESS_NAME],
+                group=self.data[CONF_GROUP],
+            )
         if self.data.get(CONF_GROUP):
             provider = self.api.get_provider_by_id(
                 self.data[CONF_REGION_ID], self.data[CONF_PROVIDER_ID]
@@ -405,6 +462,8 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             LOGGER.debug("Provider selected: %s", user_input)
             self.data[CONF_PROVIDER_ID] = int(user_input[CONF_PROVIDER])
+            if is_volyn_region(self.data[CONF_REGION_ID]):
+                return await self.async_step_volyn_address()
             return await self.async_step_method()
 
         region_id = self.data[CONF_REGION_ID]
@@ -415,6 +474,8 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
             provider_name = providers[0]["name"]
             LOGGER.debug("Auto-selecting only available provider: %s", provider_name)
             self.data[CONF_PROVIDER_ID] = providers[0]["id"]
+            if is_volyn_region(region_id):
+                return await self.async_step_volyn_address()
             return await self.async_step_method()
 
         return self.async_show_form(
@@ -424,6 +485,59 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
                 config_entry=self._active_config_entry(),
                 data=self.data,
             ),
+        )
+
+    async def async_step_volyn_address(
+        self,
+        user_input: dict | None = None,
+    ) -> ConfigFlowResult:
+        """Handle Volynoblenergo address input and live schedule verification."""
+        errors: dict[str, str] = {}
+
+        if user_input is not None:
+            city = user_input.get(CONF_VOLYN_CITY, "").strip()
+            street = user_input.get(CONF_VOLYN_STREET, "").strip()
+            house = user_input.get(CONF_VOLYN_HOUSE, "").strip()
+            fallback_group = user_input.get(CONF_GROUP, "").strip()
+
+            if not city:
+                errors["base"] = "volyn_city_required"
+            elif not street:
+                errors["base"] = "volyn_street_required"
+            else:
+                try:
+                    result = await VolynOutagesClient().fetch_planned_outages(
+                        city=city,
+                        street=street,
+                        house=house or None,
+                        fallback_group=fallback_group or None,
+                    )
+                except YasnoApiError, TimeoutError:
+                    errors["base"] = "cannot_connect"
+                else:
+                    resolved_group = (
+                        result.detected_queue or fallback_group or result.group_key
+                    )
+                    address_name = (
+                        f"{city}, {street} {house}" if house else f"{city}, {street}"
+                    )
+                    self.data.update(
+                        {
+                            CONF_VOLYN_CITY: city,
+                            CONF_VOLYN_STREET: street,
+                            CONF_VOLYN_HOUSE: house,
+                            CONF_ADDRESS_NAME: address_name,
+                            CONF_GROUP: resolved_group,
+                            CONF_STREET_ID: None,
+                            CONF_HOUSE_ID: None,
+                        }
+                    )
+                    return await self.async_step_preferences()
+
+        return self.async_show_form(
+            step_id="volyn_address",
+            data_schema=build_volyn_address_schema(self._active_config_entry()),
+            errors=errors,
         )
 
     async def async_step_method(

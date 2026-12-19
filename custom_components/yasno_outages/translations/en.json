@@ -99,6 +99,22 @@
         "data_description": {
           "group": "You can find your group at: {yasno_group_url}"
         }
+      },
+      "volyn_address": {
+        "title": "Volynoblenergo: Address",
+        "description": "Enter your address to fetch the outage schedule from energy.volyn.ua.",
+        "data": {
+          "volyn_city": "City or settlement:",
+          "volyn_street": "Street name:",
+          "volyn_house": "House number (optional):",
+          "group": "Queue / group (optional):"
+        },
+        "data_description": {
+          "volyn_city": "For example: Луцьк",
+          "volyn_street": "For example: Товарова",
+          "volyn_house": "Used to match the exact row in the schedule table, e.g.: 10А",
+          "group": "Detected automatically from the schedule; optionally enter a fallback (e.g. 3.1) when no outages are scheduled today"
+        }
       }
     },
     "error": {
@@ -107,7 +123,9 @@
       "house_query_required": "House search query is required.",
       "no_streets": "No streets found for this query.",
       "no_houses": "No houses found for this street.",
-      "no_group": "Failed to resolve group for this address."
+      "no_group": "Failed to resolve group for this address.",
+      "volyn_city_required": "City or settlement is required.",
+      "volyn_street_required": "Street name is required."
     }
   },
   "options": {

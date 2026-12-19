@@ -1,5 +1,6 @@
 """Yasno Outages API package."""
 
+from .const import VOLYN_REGION_ID
 from .models import (
     OutageEvent,
     OutageEventType,
@@ -9,6 +10,14 @@ from .models import (
 )
 from .planned import PlannedOutagesApi
 from .probable import ProbableOutagesApi
+from .volyn import (
+    VolynAddress,
+    VolynDayParseResult,
+    VolynFetchResult,
+    VolynOutagesClient,
+    get_volyn_region_data,
+    is_volyn_region,
+)
 
 
 class YasnoApi:
@@ -19,9 +28,16 @@ class YasnoApi:
         region_id: int | None = None,
         provider_id: int | None = None,
         group: str | None = None,
+        *,
+        volyn_address: VolynAddress | None = None,
     ) -> None:
         """Initialize the YasnoApi facade."""
-        self._planned = PlannedOutagesApi(region_id, provider_id, group)
+        self._planned = PlannedOutagesApi(
+            region_id,
+            provider_id,
+            group,
+            volyn_address=volyn_address,
+        )
         self._probable = ProbableOutagesApi(region_id, provider_id, group)
 
     @property
@@ -46,10 +62,12 @@ class YasnoApi:
         self._probable.regions_data = value
 
     async def fetch_regions(self) -> None:
-        """Fetch regions data (shared between APIs)."""
+        """Fetch regions data (shared between APIs) and append Volynoblenergo."""
         await self._planned.fetch_regions()
-        # Share the regions data with probable API
-        self._probable.regions_data = self._planned.regions_data
+        regions = list(self._planned.regions_data or [])
+        if not any(region.get("id") == VOLYN_REGION_ID for region in regions):
+            regions.append(get_volyn_region_data())
+        self.regions_data = regions
 
     def get_regions(self) -> list[dict]:
         """Get a list of available regions."""
@@ -125,7 +143,13 @@ __all__ = [
     "OutageSlot",
     "PlannedOutagesApi",
     "ProbableOutagesApi",
+    "VolynAddress",
+    "VolynDayParseResult",
+    "VolynFetchResult",
+    "VolynOutagesClient",
     "YasnoApi",
     "YasnoApiError",
     "YasnoNotFoundError",
+    "get_volyn_region_data",
+    "is_volyn_region",
 ]

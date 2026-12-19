@@ -15,6 +15,9 @@ CONF_HOUSE_ID: Final = "house_id"
 CONF_ADDRESS_NAME: Final = "address_name"
 CONF_STREET_NAME: Final = "street_name"
 CONF_HOUSE_NAME: Final = "house_name"
+CONF_VOLYN_CITY: Final = "volyn_city"
+CONF_VOLYN_STREET: Final = "volyn_street"
+CONF_VOLYN_HOUSE: Final = "volyn_house"
 CONF_FILTER_PROBABLE: Final = "filter_probable"
 CONF_PRESERVE_SCHEDULE: Final = "preserve_schedule"
 CONF_STATUS_ALL_DAY_EVENTS: Final = "status_all_day_events"
@@ -36,6 +39,9 @@ LOCATION_CONFIG_KEYS: Final = (
     CONF_ADDRESS_NAME,
     CONF_STREET_NAME,
     CONF_HOUSE_NAME,
+    CONF_VOLYN_CITY,
+    CONF_VOLYN_STREET,
+    CONF_VOLYN_HOUSE,
 )
 
 # Config-flow step fields
@@ -61,6 +67,9 @@ STATE_OUTAGE: Final = "outage"
 ATTR_EVENT_TYPE: Final = "event_type"
 ATTR_EVENT_START: Final = "event_start"
 ATTR_EVENT_END: Final = "event_end"
+ATTR_QUEUE: Final = "queue"
+ATTR_IMAGE_TODAY_URL: Final = "image_today_url"
+ATTR_IMAGE_TOMORROW_URL: Final = "image_tomorrow_url"
 
 # Status states
 STATE_STATUS_NO_OUTAGES: Final = "no_outages"

@@ -46,5 +46,21 @@ API_KEY_STATUS: Final = "status"
 API_KEY_DATE: Final = "date"
 API_KEY_UPDATED_ON: Final = "updatedOn"
 
+# Volynoblenergo (energy.volyn.ua) integration constants
+VOLYN_REGION_ID: Final = 9001
+VOLYN_PROVIDER_ID: Final = 9001
+VOLYN_REGION_NAME: Final = "Волинська область"
+VOLYN_PROVIDER_NAME: Final = "Волиньобленерго"
+VOLYN_DEFAULT_GROUP: Final = "ГПВ"
+VOLYN_FORM_URL: Final = (
+    "https://energy.volyn.ua/spozhyvacham/perervy-u-elektropostachanni/"
+    "hrafik-vidkliuchen/"
+)
+VOLYN_POST_URL: Final = f"{VOLYN_FORM_URL}pagephp.php"
+VOLYN_INNETI_API_URL: Final = "https://api-voe-poweron.inneti.net/api/options"
+VOLYN_INNETI_MEDIA_BASE: Final = "https://api-voe-poweron.inneti.net"
+VOLYN_INNETI_IMAGE_TODAY_KEY: Final = "pw_gpv_image_today"
+VOLYN_INNETI_IMAGE_TOMORROW_KEY: Final = "pw_gpv_image_tomorrow"
+
 # Schedules are published in Ukrainian wall-clock time
 UA_TZ: Final = ZoneInfo("Europe/Kyiv")
