@@ -14,6 +14,7 @@ CONF_CITY_ID: Final = "city_id"
 CONF_STREET_ID: Final = "street_id"
 CONF_HOUSE_ID: Final = "house_id"
 CONF_ADDRESS_NAME: Final = "address_name"
+CONF_RESOLVED_GROUP: Final = "resolved_group"  # Last group resolved by address
 CONF_FILTER_PROBABLE: Final = "filter_probable"
 CONF_PRESERVE_SCHEDULE: Final = "preserve_schedule"
 CONF_STATUS_ALL_DAY_EVENTS: Final = "status_all_day_events"
@@ -34,7 +35,12 @@ LOCATION_CONFIG_KEYS: Final = (
     CONF_STREET_ID,
     CONF_HOUSE_ID,
     CONF_ADDRESS_NAME,
+    CONF_RESOLVED_GROUP,
 )
+
+# Setups with address 404 before stale-address repair (no cached group)
+ADDRESS_NOT_FOUND_RETRIES: Final = 3
+DATA_ADDRESS_NOT_FOUND: Final = f"{DOMAIN}_address_not_found"
 
 # Config-flow step fields
 CONF_STEP_SETUP_MODE: Final = "setup_mode"

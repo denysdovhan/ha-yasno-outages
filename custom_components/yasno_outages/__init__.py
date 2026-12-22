@@ -12,6 +12,7 @@ from homeassistant.loader import async_get_loaded_integration
 
 from .api import YasnoApi, YasnoApiError, YasnoNotFoundError
 from .const import (
+    ADDRESS_NOT_FOUND_RETRIES,
     CONF_CITY_ID,
     CONF_GROUP,
     CONF_HOUSE_ID,
@@ -19,7 +20,9 @@ from .const import (
     CONF_PROVIDER_ID,
     CONF_REGION,
     CONF_REGION_ID,
+    CONF_RESOLVED_GROUP,
     CONF_STREET_ID,
+    DATA_ADDRESS_NOT_FOUND,
 )
 from .coordinator import YasnoOutagesCoordinator, create_schedule_store
 from .data import YasnoOutagesData
@@ -93,21 +96,8 @@ async def async_setup_entry(
 
     # Resolve group for address if group is not provided
     group = entry.data.get(CONF_GROUP)
-    street_id = entry.data.get(CONF_STREET_ID)
-    house_id = entry.data.get(CONF_HOUSE_ID)
-    if not group and street_id and house_id:
-        try:
-            group = await bootstrap_api.fetch_group_by_address(
-                region_id=region_id,
-                provider_id=provider_id,
-                street_id=street_id,
-                house_id=house_id,
-                city_id=entry.data.get(CONF_CITY_ID),
-            )
-        except YasnoNotFoundError as err:
-            await async_create_stale_address_issue(hass, entry)
-            msg = "Address no longer found; reconfigure integration entry"
-            raise ConfigEntryError(msg) from err
+    if not group and entry.data.get(CONF_STREET_ID) and entry.data.get(CONF_HOUSE_ID):
+        group = await _async_resolve_address_group(hass, entry, bootstrap_api)
 
     # If group is not resolved, return error
     if not group:
@@ -136,6 +126,58 @@ async def async_setup_entry(
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     await async_delete_stale_address_issue(hass, entry)
     return True
+
+
+async def _async_resolve_address_group(
+    hass: HomeAssistant,
+    entry: YasnoOutagesConfigEntry,
+    api: YasnoApi,
+) -> str | None:
+    """Resolve group by address, falling back to the last resolved group."""
+    cached_group = entry.data.get(CONF_RESOLVED_GROUP)
+    not_found = hass.data.setdefault(DATA_ADDRESS_NOT_FOUND, {})
+    try:
+        group = await api.fetch_group_by_address(
+            region_id=entry.data[CONF_REGION_ID],
+            provider_id=entry.data[CONF_PROVIDER_ID],
+            street_id=entry.data[CONF_STREET_ID],
+            house_id=entry.data[CONF_HOUSE_ID],
+            city_id=entry.data.get(CONF_CITY_ID),
+        )
+    except YasnoNotFoundError as err:
+        if cached_group:
+            LOGGER.warning(
+                "Address not found for entry %s, using cached group %s",
+                entry.entry_id,
+                cached_group,
+            )
+            return cached_group
+        attempts = not_found.get(entry.entry_id, 0) + 1
+        not_found[entry.entry_id] = attempts
+        if attempts < ADDRESS_NOT_FOUND_RETRIES:
+            msg = f"Address not found (attempt {attempts}), retrying"
+            raise ConfigEntryNotReady(msg) from err
+        not_found.pop(entry.entry_id, None)
+        await async_create_stale_address_issue(hass, entry)
+        msg = "Address no longer found; reconfigure integration entry"
+        raise ConfigEntryError(msg) from err
+    except (YasnoApiError, TimeoutError) as err:
+        if cached_group:
+            LOGGER.warning(
+                "Failed to resolve address for entry %s, using cached group %s",
+                entry.entry_id,
+                cached_group,
+            )
+            return cached_group
+        raise ConfigEntryNotReady from err
+
+    not_found.pop(entry.entry_id, None)
+    if group and group != cached_group:
+        hass.config_entries.async_update_entry(
+            entry,
+            data={**entry.data, CONF_RESOLVED_GROUP: group},
+        )
+    return group
 
 
 async def async_reload_entry(

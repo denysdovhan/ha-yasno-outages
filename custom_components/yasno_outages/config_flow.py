@@ -34,6 +34,7 @@ from .const import (
     CONF_PROVIDER_ID,
     CONF_REGION,
     CONF_REGION_ID,
+    CONF_RESOLVED_GROUP,
     CONF_STATUS_ALL_DAY_EVENTS,
     CONF_STEP_CITY,
     CONF_STEP_CITY_QUERY,
@@ -332,6 +333,8 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
             CONF_HOUSE_ID: self.data[CONF_HOUSE_ID],
             CONF_ADDRESS_NAME: address,
         }
+        if self.data.get(CONF_RESOLVED_GROUP):
+            data[CONF_RESOLVED_GROUP] = self.data[CONF_RESOLVED_GROUP]
         if self.data.get(CONF_CITY_ID):
             data[CONF_CITY_ID] = self.data[CONF_CITY_ID]
         return data
@@ -643,6 +646,7 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
                     if not group:
                         errors["base"] = "no_group"
                     else:
+                        self.data[CONF_RESOLVED_GROUP] = group
                         return await self.async_step_preferences()
         return self.async_show_form(
             step_id="house",

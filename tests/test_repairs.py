@@ -108,6 +108,7 @@ async def test_house_step_updates_entry_and_schedules_reload(regions_data):
     assert updated_data[CONF_HOUSE_ID] == 26887
     assert updated_data[CONF_ADDRESS_NAME] == "Салютна 2"
     assert updated_data[CONF_GROUP] is None
+    assert updated_data["resolved_group"] == "4.2"
     updated_options = update_call.kwargs["options"]
     assert updated_options == {"scan_interval": 5}
     assert update_call.kwargs["title"] == "Yasno Київ Салютна 2"

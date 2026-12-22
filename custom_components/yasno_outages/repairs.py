@@ -26,6 +26,7 @@ from .const import (
     CONF_PROVIDER_ID,
     CONF_REGION,
     CONF_REGION_ID,
+    CONF_RESOLVED_GROUP,
     CONF_STEP_HOUSE,
     CONF_STEP_HOUSE_QUERY,
     CONF_STEP_STREET,
@@ -255,6 +256,7 @@ class StaleAddressRepairFlow(RepairsFlow):
                                     f"{self._street_name} {self._house_name}"
                                 ),
                                 CONF_GROUP: None,
+                                CONF_RESOLVED_GROUP: group,
                             }
                         )
                         updated_data.pop(CONF_REGION, None)

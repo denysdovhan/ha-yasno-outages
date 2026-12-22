@@ -294,7 +294,7 @@ This project is developed from Devcontainer described in `.devcontainer.json` fi
 - **Config flow**
   - Config entry v4 stores `region_id` and `provider_id` in data; resolve display names through API ID lookups. Legacy names migrate during setup so API failures remain retryable.
   - Legacy Kyiv DTEK names migrate by the shared `ДТЕК КИЇВСЬКІ ЕЛЕКТРОМЕРЕЖІ` name only when exactly one provider matches in the same region.
-  - Location fields belong in data; options hold preferences only. Address mode retains `street_id`, `house_id`, and `address_name`, resolving the group on every setup without persisting it.
+  - Location fields belong in data; options hold preferences only. Address mode retains `street_id`, `house_id`, and `address_name`, resolving the group on every setup. Last resolved group cached as `resolved_group` (data only, never used as manual `group`); setup falls back to it on 404/API errors. Without cache: API errors → `ConfigEntryNotReady`; 404 retried (`ADDRESS_NOT_FOUND_RETRIES`, in-memory counter in `hass.data`) before stale-address repair.
   - Multi-step: Region → Service (DSO) → Group
   - Auto-skip: If only one service available, auto-select it and skip to group step
   - Address mode: optional city step (`city_query` → `city_select`) shown only when `addresses/v2/cities` returns settlements (e.g. Dnipro; Kyiv returns `[]`). `cityId` required for streets/houses/group in such regions, else group lookup 404s. Stored as `city_id`; API omits `cityId` when unset (API rejects 0).

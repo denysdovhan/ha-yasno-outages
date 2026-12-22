@@ -13,7 +13,7 @@ from custom_components.yasno_outages import (
     async_setup_entry,
 )
 from custom_components.yasno_outages.api import YasnoApiError, YasnoNotFoundError
-from custom_components.yasno_outages.const import DOMAIN
+from custom_components.yasno_outages.const import ADDRESS_NOT_FOUND_RETRIES, DOMAIN
 from custom_components.yasno_outages.coordinator import create_schedule_store
 
 
@@ -21,6 +21,7 @@ from custom_components.yasno_outages.coordinator import create_schedule_store
 def hass():
     """Create a Home Assistant mock."""
     hass = MagicMock()
+    hass.data = {}
     hass.config_entries = MagicMock()
     hass.config_entries.async_forward_entry_setups = AsyncMock()
     hass.config_entries.flow.async_init = AsyncMock()
@@ -66,7 +67,7 @@ async def test_removing_entry_deletes_preserved_schedule(config_entry, tmp_path)
 
 
 async def test_setup_fails_with_stale_address_issue(hass, config_entry):
-    """Setup fails with ConfigEntryError when address ids are stale."""
+    """Setup retries 404 first, then fails with stale-address issue."""
     bootstrap_api = MagicMock()
     bootstrap_api.fetch_regions = AsyncMock()
     bootstrap_api.get_region_by_name = MagicMock(return_value={"id": 25})
@@ -90,9 +91,13 @@ async def test_setup_fails_with_stale_address_issue(hass, config_entry):
             "custom_components.yasno_outages.async_delete_stale_address_issue",
             AsyncMock(),
         ) as delete_issue,
-        pytest.raises(ConfigEntryError),
     ):
-        await async_setup_entry(hass, config_entry)
+        for _ in range(ADDRESS_NOT_FOUND_RETRIES - 1):
+            with pytest.raises(ConfigEntryNotReady):
+                await async_setup_entry(hass, config_entry)
+            create_issue.assert_not_called()
+        with pytest.raises(ConfigEntryError):
+            await async_setup_entry(hass, config_entry)
 
     create_issue.assert_called_once_with(hass, config_entry)
     delete_issue.assert_not_called()
@@ -302,6 +307,7 @@ async def test_address_mode_resolves_group_each_setup(
     assert await async_setup_entry(hass, config_entry) is True
     assert config_entry.runtime_data.api.planned.group == "5.2"
     assert "group" not in config_entry.data
+    assert config_entry.data["resolved_group"] == "5.2"
     assert config_entry.data["address_name"] == "Салютна 2"
     assert config_entry.data["street_id"] == 1061
     assert config_entry.data["house_id"] == 26887
@@ -400,3 +406,64 @@ async def test_legacy_migration_resolves_names_during_setup(
     assert "provider" not in config_entry.data
     assert "service" not in config_entry.data
     assert config_entry.options == {"scan_interval": 5}
+
+
+ADDRESS_DATA = {
+    "region_id": 25,
+    "provider_id": 902,
+    "street_id": 1061,
+    "house_id": 26887,
+    "address_name": "Салютна 2",
+}
+
+
+@pytest.mark.parametrize(
+    "error",
+    [YasnoNotFoundError("Not found"), YasnoApiError("Server error"), TimeoutError()],
+)
+async def test_address_setup_falls_back_to_cached_group(
+    hass, config_entry, setup_dependencies, regions_data, error
+):
+    config_entry.data = {**ADDRESS_DATA, "resolved_group": "3.1"}
+    request, create_issue = setup_dependencies
+    request.side_effect = [regions_data, error]
+
+    assert await async_setup_entry(hass, config_entry) is True
+
+    assert config_entry.runtime_data.api.planned.group == "3.1"
+    create_issue.assert_not_called()
+
+
+@pytest.mark.parametrize("error", [YasnoApiError("Server error"), TimeoutError()])
+async def test_address_setup_retries_without_cached_group(
+    hass, config_entry, setup_dependencies, regions_data, error
+):
+    config_entry.data = dict(ADDRESS_DATA)
+    request, create_issue = setup_dependencies
+    request.side_effect = [regions_data, error]
+
+    with pytest.raises(ConfigEntryNotReady):
+        await async_setup_entry(hass, config_entry)
+
+    create_issue.assert_not_called()
+
+
+async def test_address_not_found_counter_resets_on_success(
+    hass, config_entry, setup_dependencies, regions_data
+):
+    config_entry.data = dict(ADDRESS_DATA)
+    request, _ = setup_dependencies
+    not_found = YasnoNotFoundError("Not found")
+    request.side_effect = [
+        regions_data,
+        not_found,
+        regions_data,
+        {"group": 2, "subgroup": 1},
+    ]
+
+    with pytest.raises(ConfigEntryNotReady):
+        await async_setup_entry(hass, config_entry)
+    assert await async_setup_entry(hass, config_entry) is True
+
+    assert config_entry.data["resolved_group"] == "2.1"
+    assert hass.data["yasno_outages_address_not_found"] == {}

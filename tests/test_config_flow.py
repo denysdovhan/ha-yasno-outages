@@ -412,3 +412,4 @@ async def test_city_id_passed_to_lookups_and_entry():
     data = flow._build_entry_data()
     assert data[CONF_CITY_ID] == 6
     assert data[CONF_ADDRESS_NAME] == "м. Дніпро, вул. Перемоги 11"
+    assert data["resolved_group"] == "1.1"
