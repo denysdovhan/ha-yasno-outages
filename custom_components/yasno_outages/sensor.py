@@ -51,7 +51,12 @@ SENSOR_TYPES: tuple[YasnoOutagesSensorDescription, ...] = (
         translation_key="electricity",
         icon="mdi:transmission-tower",
         device_class=SensorDeviceClass.ENUM,
-        options=[STATE_NORMAL, STATE_OUTAGE, STATE_UNKNOWN],
+        options=[
+            STATE_NORMAL,
+            STATE_OUTAGE,
+            STATE_STATUS_EMERGENCY_SHUTDOWNS,
+            STATE_UNKNOWN,
+        ],
         val_func=lambda coordinator: coordinator.current_state,
     ),
     YasnoOutagesSensorDescription(

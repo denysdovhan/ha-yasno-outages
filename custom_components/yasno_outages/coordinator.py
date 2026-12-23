@@ -406,6 +406,9 @@ class YasnoOutagesCoordinator(DataUpdateCoordinator):
     @property
     def current_state(self) -> str:
         """Get the current state."""
+        if self.status_today == STATE_STATUS_EMERGENCY_SHUTDOWNS:
+            return STATE_STATUS_EMERGENCY_SHUTDOWNS
+
         if event := self.current_event:
             return self._event_to_state(event)
 

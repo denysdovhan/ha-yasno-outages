@@ -308,9 +308,9 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
             **common_data,
             CONF_STREET_ID: self.data[CONF_STREET_ID],
             CONF_HOUSE_ID: self.data[CONF_HOUSE_ID],
-            CONF_ADDRESS_NAME: f"{self._street_name} {self._house_name}",
             CONF_STREET_NAME: self._street_name,
             CONF_HOUSE_NAME: self._house_name,
+            CONF_ADDRESS_NAME: f"{self._street_name} {self._house_name}",
         }
 
     def _build_entry_title(self) -> str:
@@ -611,6 +611,8 @@ class YasnoOutagesConfigFlow(ConfigFlow, domain=DOMAIN):
             {
                 CONF_STREET_ID: None,
                 CONF_HOUSE_ID: None,
+                CONF_STREET_NAME: None,
+                CONF_HOUSE_NAME: None,
                 CONF_ADDRESS_NAME: None,
             }
         )
