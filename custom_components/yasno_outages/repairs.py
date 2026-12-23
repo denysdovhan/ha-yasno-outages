@@ -248,11 +248,11 @@ class StaleAddressRepairFlow(RepairsFlow):
                                 CONF_PROVIDER_ID: self._provider_id,
                                 CONF_STREET_ID: self._street_id,
                                 CONF_HOUSE_ID: resolved_house_id,
+                                CONF_STREET_NAME: self._street_name,
+                                CONF_HOUSE_NAME: self._house_name,
                                 CONF_ADDRESS_NAME: (
                                     f"{self._street_name} {self._house_name}"
                                 ),
-                                CONF_STREET_NAME: self._street_name,
-                                CONF_HOUSE_NAME: self._house_name,
                                 CONF_GROUP: None,
                             }
                         )

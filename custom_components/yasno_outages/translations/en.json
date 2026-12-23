@@ -150,7 +150,8 @@
         "name": "Electricity",
         "state": {
           "normal": "Connected",
-          "outage": "Outage"
+          "outage": "Outage",
+          "emergency_shutdowns": "Emergency Shutdowns"
         }
       },
       "schedule_updated_on": {

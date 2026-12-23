@@ -150,7 +150,8 @@
         "name": "Електрика",
         "state": {
           "normal": "Заживлено",
-          "outage": "Відключення"
+          "outage": "Відключення",
+          "emergency_shutdowns": "Аварійні відключення"
         }
       },
       "schedule_updated_on": {

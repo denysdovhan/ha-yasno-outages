@@ -10,16 +10,18 @@ from homeassistant.const import Platform
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
 from homeassistant.loader import async_get_loaded_integration
 
-from .address import async_recover_address
 from .api import YasnoApi, YasnoApiError, YasnoNotFoundError
 from .const import (
+    CONF_ADDRESS_NAME,
     CONF_GROUP,
     CONF_HOUSE_ID,
+    CONF_HOUSE_NAME,
     CONF_PROVIDER,
     CONF_PROVIDER_ID,
     CONF_REGION,
     CONF_REGION_ID,
     CONF_STREET_ID,
+    CONF_STREET_NAME,
 )
 from .coordinator import YasnoOutagesCoordinator, create_schedule_store
 from .data import YasnoOutagesData
@@ -39,6 +41,106 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.CALENDAR, Platform.SENSOR]
+
+
+def _extract_street_and_house(entry: ConfigEntry) -> tuple[str | None, str | None]:
+    """Extract street and house names from config entry data."""
+    street_name = entry.data.get(CONF_STREET_NAME)
+    house_name = entry.data.get(CONF_HOUSE_NAME)
+    if street_name and house_name:
+        return str(street_name).strip(), str(house_name).strip()
+
+    address_name = (entry.data.get(CONF_ADDRESS_NAME) or "").strip()
+    if " " not in address_name:
+        return None, None
+    parsed_street, parsed_house = address_name.rsplit(" ", 1)
+    return parsed_street.strip(), parsed_house.strip()
+
+
+def _match_lookup_item(items: list[dict], target: str) -> dict | None:
+    """Match an API lookup item by exact case-insensitive value or single result."""
+    target_folded = target.strip().casefold()
+    for item in items:
+        if str(item.get("value", "")).strip().casefold() == target_folded:
+            return item
+    if len(items) == 1:
+        return items[0]
+    return None
+
+
+async def _async_re_resolve_address(
+    hass: HomeAssistant,
+    entry: YasnoOutagesConfigEntry,
+    api: YasnoApi,
+    region_id: int,
+    provider_id: int,
+) -> str | None:
+    """Re-resolve street/house IDs by saved address name when Yasno rotates IDs."""
+    street_name, house_name = _extract_street_and_house(entry)
+    if not street_name or not house_name:
+        return None
+
+    streets = await api.fetch_streets(
+        region_id=region_id,
+        provider_id=provider_id,
+        query=street_name,
+    )
+    matched_street = _match_lookup_item(streets, street_name)
+    if matched_street is None and " " in street_name:
+        fallback_query = street_name.split(" ", 1)[1].strip()
+        if fallback_query:
+            streets = await api.fetch_streets(
+                region_id=region_id,
+                provider_id=provider_id,
+                query=fallback_query,
+            )
+            matched_street = _match_lookup_item(streets, street_name)
+    if matched_street is None:
+        return None
+
+    new_street_id = int(matched_street["id"])
+    houses = await api.fetch_houses(
+        region_id=region_id,
+        provider_id=provider_id,
+        street_id=new_street_id,
+        query=house_name,
+    )
+    matched_house = _match_lookup_item(houses, house_name)
+    if matched_house is None:
+        return None
+
+    new_house_id = int(matched_house["id"])
+    group = await api.fetch_group_by_address(
+        region_id=region_id,
+        provider_id=provider_id,
+        street_id=new_street_id,
+        house_id=new_house_id,
+    )
+    if not group:
+        return None
+
+    resolved_street_name = str(matched_street["value"]).strip()
+    resolved_house_name = str(matched_house["value"]).strip()
+    updated_data = dict(entry.data)
+    updated_data.update(
+        {
+            CONF_STREET_ID: new_street_id,
+            CONF_HOUSE_ID: new_house_id,
+            CONF_STREET_NAME: resolved_street_name,
+            CONF_HOUSE_NAME: resolved_house_name,
+            CONF_ADDRESS_NAME: f"{resolved_street_name} {resolved_house_name}",
+        }
+    )
+    hass.config_entries.async_update_entry(entry, data=updated_data)
+    LOGGER.info(
+        "Auto-re-resolved stale address '%s %s' to street_id=%s, house_id=%s, group=%s",
+        resolved_street_name,
+        resolved_house_name,
+        new_street_id,
+        new_house_id,
+        group,
+    )
+    return group
 
 
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -104,7 +206,21 @@ async def async_setup_entry(
                 house_id=house_id,
             )
         except YasnoNotFoundError as err:
-            group = await async_recover_address(hass, entry, bootstrap_api)
+            try:
+                group = await _async_re_resolve_address(
+                    hass,
+                    entry,
+                    bootstrap_api,
+                    region_id=region_id,
+                    provider_id=provider_id,
+                )
+            except YasnoNotFoundError as re_err:
+                await async_create_stale_address_issue(hass, entry)
+                msg = "Address no longer found; reconfigure integration entry"
+                raise ConfigEntryError(msg) from re_err
+            except (YasnoApiError, TimeoutError) as re_err:
+                raise ConfigEntryNotReady from re_err
+
             if not group:
                 await async_create_stale_address_issue(hass, entry)
                 msg = "Address no longer found; reconfigure integration entry"

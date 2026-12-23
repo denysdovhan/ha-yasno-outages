@@ -150,7 +150,8 @@
         "name": "Elektriciteit",
         "state": {
           "normal": "Verbonden",
-          "outage": "Onderbreking"
+          "outage": "Onderbreking",
+          "emergency_shutdowns": "Noodafschakelingen"
         }
       },
       "schedule_updated_on": {
